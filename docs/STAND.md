@@ -76,6 +76,17 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 - Die Verteidigung hat keine lohnende Entscheidung, das Timeout wirkt nicht, Kaufentscheidungen sind fast egal, das Saison-Gedächtnis ist kaum zu spüren, Spieler-Passung gibt es nicht.
 - Diagnose bestätigt: Entscheidungen wirken klein und unsichtbar. Die Ursache liegt vor allem in der Simulation, nicht in der Oberfläche.
 
+## Reparaturversuch der Simulation (Zwischenstand auf Zweig `sim-reparatur`, nicht im Spiel)
+
+Ausprobiert und auf dem Zweig gesichert:
+- KI-Teams bleiben bei ihrer Aufstellung, bis sie zweimal in Folge verlieren, und haben lesbare Vorlieben (Kraken stapelt gern A, Rotfuchs rusht gern B, Ostwall geht gern auf A).
+- Ein Rush liest die Verteidigung zu Rundenbeginn nicht mehr, „Aggressiv“ kontert Rush (+12 für die Verteidiger).
+- Stack als 3 auf dem einen und 2 auf dem anderen Platz, die Mitte bleibt offen.
+
+Ergebnis: Sturer Rush ist kein Selbstläufer mehr, das Saison-Gedächtnis wirkt spürbar (Rush B gegen Kraken fällt von 43 auf 34 %). Aber ein Planer, der wie ein Mensch reagiert, schlägt Sturheit weiterhin nicht, und das Timeout wirkt nicht. Sechs Balance-Tests sind rot, Rush ist jetzt zu schwach.
+
+Erkenntnis: Der Ingame-Leader liest Stacks schon selbst in der Runde („Ziel offen“). Was ein Coach zwischen den Runden sieht, weiß mrtz meist schon. Coach-Entscheidungen müssen deshalb Dinge sein, die der IGL nicht kann: Vorbereitung auf Gewohnheiten des Gegners, Aufstellung und Rollen, Timeouts, die die Stimmung und den Plan wirklich ändern. Offene Designfrage, siehe Unterhaltung vom 13.12.2026.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Gemessen über 30 simulierte Saisons, jeweils mit fester Taktik:
