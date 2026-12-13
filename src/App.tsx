@@ -1,5 +1,9 @@
-import { useState } from 'react'
-import { KRAKEN } from './sim/teams'
+import { useCallback, useMemo, useState } from 'react'
+import type { Training } from './sim/debrief'
+import type { Match } from './sim/match'
+import { GROWTH, addPractice, addTraining, withProgress, type Progress } from './sim/progress'
+import { KRAKEN, NORDWIND } from './sim/teams'
+import { loadProgress, saveProgress } from './state/progress'
 import { loadSettings, saveSettings, summary, type TacticSettings } from './state/tactics'
 import MatchScreen from './ui/MatchScreen'
 import NavBar, { type Tab } from './ui/NavBar'
@@ -12,14 +16,41 @@ export default function App() {
   const [screen, setScreen] = useState<'tabs' | 'test' | 'match'>('tabs')
   const [tab, setTab] = useState<Tab>('start')
   const [settings, setSettingsState] = useState<TacticSettings>(loadSettings)
-  const setSettings = (s: TacticSettings) => {
+  const setSettings = useCallback((s: TacticSettings) => {
     setSettingsState(s)
     saveSettings(s)
+  }, [])
+  const [progress, setProgressState] = useState<Progress>(loadProgress)
+  const updateProgress = useCallback((f: (p: Progress) => Progress) => {
+    setProgressState((p) => {
+      const next = f(p)
+      saveProgress(next)
+      return next
+    })
+  }, [])
+  const own = useMemo(() => withProgress(NORDWIND, progress), [progress])
+
+  const onPlayed = useCallback((_m: Match) => updateProgress((p) => addPractice(p, NORDWIND)), [updateProgress])
+  const onTrain = (t: Training) => {
+    if (t.kind === 'attr') updateProgress((p) => addTraining(p, t.player, t.attr))
+    else if (t.kind === 'tactic')
+      setSettings({ ...settings, einstudiert: { ...settings.einstudiert, [t.tactic]: Math.min(100, settings.einstudiert[t.tactic] + GROWTH.tactic) } })
+    else setSettings({ ...settings, buyRules: { ...settings.buyRules, ...t.rules } })
   }
 
   if (screen === 'test') return <TestMatch onBack={() => setScreen('tabs')} />
   if (screen === 'match')
-    return <MatchScreen opponent={OPPONENT} settings={settings} onSettings={setSettings} onExit={() => setScreen('tabs')} />
+    return (
+      <MatchScreen
+        own={own}
+        opponent={OPPONENT}
+        settings={settings}
+        onSettings={setSettings}
+        onPlayed={onPlayed}
+        onTrain={onTrain}
+        onExit={() => setScreen('tabs')}
+      />
+    )
 
   return (
     <>

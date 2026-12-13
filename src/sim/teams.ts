@@ -55,11 +55,11 @@ export const ROTFUCHS: Team = {
   short: 'ROTFUCHS',
   style: 'rotfuchs',
   players: [
-    player('rotfuchs', 'rasko', 'igl', [13, 13, 15, 13, 12, 14, 13, 12, 13, 15]),
-    player('rotfuchs', 'fux', 'awp', [17, 16, 11, 13, 8, 10, 14, 11, 11, 6]),
-    player('rotfuchs', 'zündi', 'entry', [15, 17, 10, 11, 10, 11, 13, 10, 12, 7]),
-    player('rotfuchs', 'melo', 'support', [12, 12, 13, 12, 15, 13, 12, 12, 14, 9]),
-    player('rotfuchs', 'tyr', 'lurker', [14, 14, 13, 14, 10, 9, 13, 11, 10, 7]),
+    player('rotfuchs', 'rasko', 'igl', [14, 14, 16, 14, 13, 15, 14, 13, 14, 16]),
+    player('rotfuchs', 'fux', 'awp', [18, 17, 12, 14, 9, 11, 15, 12, 12, 7]),
+    player('rotfuchs', 'zündi', 'entry', [16, 18, 11, 12, 11, 12, 14, 11, 13, 8]),
+    player('rotfuchs', 'melo', 'support', [13, 13, 14, 13, 16, 14, 13, 13, 15, 10]),
+    player('rotfuchs', 'tyr', 'lurker', [15, 15, 14, 15, 11, 10, 14, 12, 11, 8]),
   ],
 }
 

@@ -29,7 +29,7 @@ interface StyleDef {
 
 export const STYLES: Record<AiStyle, StyleDef> = {
   rotfuchs: { attack: { rush: 0.55, split: 0.25, default: 0.1, fake: 0.1 }, tempo: 2, aggr: 2, gran: 1, stackBase: 0.15, adapt: 0.3, defAggr: 2 },
-  ostwall: { attack: { rush: 0.05, split: 0.2, default: 0.6, fake: 0.15 }, tempo: 0, aggr: 0, gran: 2, stackBase: 0.1, adapt: 0.25, defAggr: 0 },
+  ostwall: { attack: { rush: 0.05, split: 0.2, default: 0.6, fake: 0.15 }, tempo: 0, aggr: 0, gran: 2, stackBase: 0.2, adapt: 0.6, defAggr: 0 },
   kraken: { attack: { rush: 0.15, split: 0.3, default: 0.35, fake: 0.2 }, tempo: 1, aggr: 1, gran: 1, stackBase: 0.45, adapt: 0.9, defAggr: 1 },
 }
 

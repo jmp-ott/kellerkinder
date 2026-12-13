@@ -107,15 +107,18 @@ describe('Taktik verschiebt die Chancen', () => {
 
 describe('Die vier Teams des Prototyps', () => {
   const nw: Einst = { rush: 90, default: 75, split: 40, fake: 20, standard: 75, stack: 60 }
-  const vs = (t: Team) => winRate(NORDWIND, t, 150, simplePlanner, aiPlanner(t.style!), nw, aiEinstudiert(t.style!)).win
+  // Die Start-Einstellung im Spiel: Rush auf B, dazu der ruhige Default
+  const rushB = fixedPlanner({ tactic: 'rush', sliders: { tempo: 2, ziel: 'B', aggressivitaet: 1, granaten: 1 } }, { tactic: 'standard', sliders: SLIDERS_DEFAULT })
+  const vs = (t: Team, p: Planner) => winRate(NORDWIND, t, 150, p, aiPlanner(t.style!), nw, aiEinstudiert(t.style!)).win
 
-  it('Ostwall ist schlagbar, Rotfuchs ist die Messlatte, Kraken liegt dazwischen', () => {
-    const o = vs(OSTWALL)
-    const k = vs(KRAKEN)
-    const r = vs(ROTFUCHS)
-    expect(o).toBeGreaterThan(0.5)
-    expect(r).toBeLessThan(0.42)
-    expect(k).toBeGreaterThan(r)
-    expect(k).toBeLessThan(o + 0.05)
-  }, SLOW)
+  for (const [name, p] of [['Default', simplePlanner], ['Rush auf B', rushB]] as const)
+    it(`mit ${name}: Ostwall ist schlagbar, Rotfuchs ist die Messlatte, Kraken liegt dazwischen`, () => {
+      const o = vs(OSTWALL, p)
+      const k = vs(KRAKEN, p)
+      const r = vs(ROTFUCHS, p)
+      expect(o).toBeGreaterThan(0.55)
+      expect(r).toBeLessThan(0.42)
+      expect(k).toBeGreaterThan(r)
+      expect(k).toBeLessThan(o + 0.05)
+    }, SLOW)
 })

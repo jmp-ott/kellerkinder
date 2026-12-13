@@ -3,14 +3,15 @@ import { aiEinstudiert, aiPlanner } from '../sim/ai'
 import { DEFAULT_RULES, HALF, Match, TIMEOUTS } from '../sim/match'
 import { analyzeTimeout, type Situation, type TimeoutOption } from '../sim/timeout'
 import { practiceFromMatch } from '../sim/practice'
+import type { Training } from '../sim/debrief'
 import { BOMB_TIME } from '../sim/round'
-import { NORDWIND } from '../sim/teams'
 import { REASON_TEXT, WEAPON_NAME, clock, eventText } from '../sim/texts'
 import type { RoundEvent, RoundLog, Team } from '../sim/types'
 import { MapView, type Shot } from '../viewer/MapView'
 import { SPEED_RATE, frameAt, paceAt, scoreBefore, type FrameState, type Speed } from '../viewer/playback'
 import { plannerFor, type TacticSettings } from '../state/tactics'
 import Crest from './Crest'
+import DebriefScreen from './DebriefScreen'
 import TacticsScreen from './TacticsScreen'
 import TimeoutScreen from './TimeoutScreen'
 
@@ -20,10 +21,10 @@ const BANNER_MS: Record<Speed, number> = { 1: 2000, 2: 1400, 5: 700 }
 
 type Phase = 'live' | 'banner' | 'result'
 
-function newMatch(opp: Team, s: TacticSettings) {
+function newMatch(own: Team, opp: Team, s: TacticSettings) {
   return new Match({
     seed: Math.floor(Math.random() * 1_000_000),
-    teams: [NORDWIND, opp],
+    teams: [own, opp],
     planners: [plannerFor(s), aiPlanner(opp.style!)],
     buyRules: [s.buyRules, DEFAULT_RULES],
     einstudiert: [s.einstudiert, aiEinstudiert(opp.style!)],
@@ -32,9 +33,13 @@ function newMatch(opp: Team, s: TacticSettings) {
 }
 
 interface Props {
+  own: Team
   opponent: Team
   settings: TacticSettings
   onSettings: (s: TacticSettings) => void
+  /** Nach dem Match: Spielpraxis für das eigene Team */
+  onPlayed: (m: Match) => void
+  onTrain: (t: Training) => void
   onExit: () => void
 }
 
@@ -46,12 +51,12 @@ export default function MatchScreen(props: Props) {
   return <MatchView key={n} {...props} onAgain={() => setN(n + 1)} />
 }
 
-function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & { onAgain: () => void }) {
-  const teams: [Team, Team] = useMemo(() => [NORDWIND, opponent], [opponent])
+function MatchView({ own, opponent, settings, onSettings, onPlayed, onTrain, onExit, onAgain }: Props & { onAgain: () => void }) {
+  const teams: [Team, Team] = useMemo(() => [own, opponent], [own, opponent])
   const ids = useMemo(() => [...teams[0].players, ...teams[1].players].map((p) => p.id), [teams])
   const letters = useMemo(() => [...teams[0].players, ...teams[1].players].map((p) => p.nick[0].toUpperCase()), [teams])
 
-  const [match] = useState(() => newMatch(opponent, settings))
+  const [match] = useState(() => newMatch(own, opponent, settings))
   // Halbzeit: das Match wartet, bis du weiterdrückst
   const [halftime, setHalftime] = useState<'off' | 'wait' | 'edit'>('off')
   const [draft, setDraft] = useState(settings)
@@ -175,9 +180,10 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
     if (phase !== 'result' || practiced.current) return
     practiced.current = true
     onSettings({ ...settings, einstudiert: practiceFromMatch(settings.einstudiert, match.rounds, 0) })
-  }, [phase, match, settings, onSettings])
+    onPlayed(match)
+  }, [phase, match, settings, onSettings, onPlayed])
 
-  if (phase === 'result') return <Result match={match} teams={teams} onAgain={onAgain} onExit={onExit} />
+  if (phase === 'result') return <DebriefScreen match={match} teams={teams} settings={settings} onTrain={onTrain} onAgain={onAgain} onExit={onExit} />
   // Als Ebene über dem Match, damit die Map erhalten bleibt
   const editor = halftime === 'edit' && (
       <div
@@ -478,58 +484,4 @@ function feed(rounds: RoundLog[], current: RoundLog, t: number, done: boolean, t
       })
   }
   return items.reverse().slice(0, 30)
-}
-
-// ---------- Ergebnis ----------
-
-function Result({ match, teams, onAgain, onExit }: { match: Match; teams: [Team, Team]; onAgain: () => void; onExit: () => void }) {
-  const w = match.winner
-  const title = w === 0 ? 'Sieg' : w === 1 ? 'Niederlage' : 'Unentschieden'
-  const color = w === 0 ? 'var(--color-good)' : w === 1 ? 'var(--color-bad)' : 'var(--color-warn)'
-  return (
-    <main
-      className="mx-auto flex min-h-full max-w-[430px] flex-col px-4"
-      style={{ paddingTop: 'max(env(safe-area-inset-top), 24px)', paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}
-    >
-      <div className="label">Hafen · {match.rounds.length} Runden</div>
-      <h1 className="font-cond mt-1 text-[44px] leading-none font-extrabold" style={{ color }}>
-        {title}
-      </h1>
-      <section className="border-line bg-surface mt-5 rounded-[14px] border p-4">
-        <div className="font-cond flex items-center justify-between font-extrabold">
-          <span className="flex items-center gap-2 text-[20px]">
-            <Crest team={teams[0].id} /> {teams[0].short}
-          </span>
-          <span className="text-[44px] leading-none">
-            <span className="text-own">{match.score[0]}</span>
-            <span className="text-[#6E6E76]"> : </span>
-            <span className="text-enemy">{match.score[1]}</span>
-          </span>
-          <span className="flex items-center gap-2 text-[20px]">
-            {teams[1].short} <Crest team={teams[1].id} />
-          </span>
-        </div>
-        <div className="mt-4 flex items-center gap-[3px]">
-          {match.rounds.map((r) => (
-            <span
-              key={r.number}
-              className={`h-[6px] flex-1 rounded-[2px] ${r.winner === 0 ? 'bg-own' : 'bg-enemy'}`}
-              style={{ marginLeft: r.number === HALF + 1 ? 8 : 0 }}
-            />
-          ))}
-        </div>
-      </section>
-      <p className="text-ink-3 mt-4 text-[13px]">Der Debrief mit den Runden, in denen das Match gekippt ist, kommt in Schritt 6.</p>
-      <div className="flex-1" />
-      <button
-        onClick={onAgain}
-        className="bg-own font-cond mt-6 h-12 w-full rounded-[10px] text-[20px] font-extrabold tracking-wide text-[#0A0A0B] uppercase"
-      >
-        Rückspiel
-      </button>
-      <button onClick={onExit} className="border-line-strong text-ink mt-2 h-11 w-full rounded-[10px] border text-[14px] font-semibold">
-        Zurück zum Start
-      </button>
-    </main>
-  )
 }
