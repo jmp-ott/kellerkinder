@@ -1,7 +1,7 @@
 // Deine Taktik-Einstellungen: im Browser gespeichert.
 
 import { fixedPlanner } from '../sim/ai'
-import { classify, starterBook, type AttackSetup } from '../sim/setup'
+import { bookIndex, classify, starterBook, type AttackSetup } from '../sim/setup'
 import { NORDWIND } from '../sim/teams'
 import type { Planner } from '../sim/match'
 import type { Einstudiert } from '../sim/practice'
@@ -80,7 +80,17 @@ export function saveSettings(s: TacticSettings) {
   }
 }
 
-export const plannerFor = (s: TacticSettings): Planner => fixedPlanner(s.attack, s.defense)
+/** Der Planer fürs Match: Im Angriff wählt mrtz aus den mitgenommenen Setups */
+export function plannerFor(s: TacticSettings): Planner {
+  const sets = s.picked.map((id) => s.book.find((b) => b.id === id)).filter((b): b is AttackSetup => !!b)
+  if (!sets.length) return fixedPlanner(s.attack, s.defense)
+  const plans = sets.map((b) => ({ tactic: classify(b), sliders: { ...s.attack.sliders, ziel: b.ziel ?? 'offen', tempo: b.tempo ?? 1 }, setup: b }))
+  return (ctx) => {
+    if (ctx.side === 'CT') return s.defense
+    const mine = ctx.history.filter((r) => r.tIdx === ctx.self).map((r) => r.winner === ctx.self)
+    return plans[bookIndex(mine, plans.length)]
+  }
+}
 
 /** Kurzform für die Startseite, etwa „Rush auf B · Standard“ */
 export function summary(s: TacticSettings): string {

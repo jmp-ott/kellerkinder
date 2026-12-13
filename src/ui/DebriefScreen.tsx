@@ -1,3 +1,4 @@
+import { AUFGABE_NAME, setupStats } from '../sim/setup'
 import { useMemo, useState } from 'react'
 import { ATTR_NAME, bestPlayer, coachQuote, findings, keyRounds, type Finding, type Training } from '../sim/debrief'
 import { HALF, type Match } from '../sim/match'
@@ -37,6 +38,7 @@ export default function DebriefScreen({ match, teams, settings, onTrain, onExit 
   const learn = useMemo(() => findings(match.rounds, teams), [match, teams])
   const quote = useMemo(() => coachQuote(match.rounds, teams), [match, teams])
   const best = useMemo(() => bestPlayer(match.rounds, teams[0]), [match, teams])
+  const setups = useMemo(() => setupStats(match.rounds, 0, teams[0].players), [match, teams])
   const [pick, setPick] = useState<Finding>(learn[0])
   const [trained, setTrained] = useState<string | null>(null)
 
@@ -75,6 +77,28 @@ export default function DebriefScreen({ match, teams, settings, onTrain, onExit 
           </div>
         </div>
       </section>
+
+      {setups.length > 0 && (
+        <section>
+          <div className="label">Deine Setups im Angriff</div>
+          <div className="mt-3 flex flex-col gap-[10px]">
+            {setups.map((st) => (
+              <article key={st.id} className="border-line bg-surface rounded-[12px] border p-[14px]">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-cond text-[22px] leading-none font-bold">{st.name}</span>
+                  <span className={`text-[15px] font-bold ${st.won * 2 >= st.played ? 'text-good' : 'text-bad'}`}>
+                    {st.won} von {st.played} {st.played === 1 ? 'Runde' : 'Runden'}
+                  </span>
+                </div>
+                <p className="text-ink-2 mt-2 text-[14px] leading-snug">
+                  Eröffnungsduell {st.openings}-mal gewonnen.
+                  {st.best && ` Bester: ${st.best.nick} mit ${st.best.kills} ${st.best.kills === 1 ? 'Kill' : 'Kills'} (${AUFGABE_NAME[st.best.aufgabe]}).`}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <div className="label">Hier ist das Match gekippt</div>

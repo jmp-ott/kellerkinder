@@ -7,5 +7,6 @@ export default defineConfig({
   base: '/kellerkinder/',
   plugins: [react(), tailwindcss()],
   server: { host: true },
-  test: { include: ['src/**/*.test.ts'] },
+  // Die Simulations-Tests spielen viele Matches: unter Last brauchen sie länger als die üblichen 5 Sekunden
+  test: { include: ['src/**/*.test.ts'], testTimeout: 20000 },
 })

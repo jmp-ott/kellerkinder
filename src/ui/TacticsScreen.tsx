@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { classify, describe, type AttackSetup } from '../sim/setup'
+import { NEW_EINST, classify, describe, einstAfterEdit, type AttackSetup } from '../sim/setup'
 import { NORDWIND } from '../sim/teams'
 import { TACTIC_NAME } from '../sim/texts'
 import type { DefenseTactic, Level, Sliders, Target, Team } from '../sim/types'
@@ -219,7 +219,9 @@ function Book({ settings, onChange }: { settings: TacticSettings; onChange: (s: 
   }
   const makeMain = (id: string) => update({ picked: [id, ...picked.filter((p) => p !== id)] })
   const save = (s: AttackSetup) => {
-    const exists = book.some((b) => b.id === s.id)
+    const before = book.find((b) => b.id === s.id)
+    const exists = !!before
+    s = { ...s, einst: before ? einstAfterEdit(before, s) : NEW_EINST }
     const nextBook = exists ? book.map((b) => (b.id === s.id ? s : b)) : [...book, s]
     update({ book: nextBook, picked: exists || picked.length >= MAX_PICKED ? picked : [...picked, s.id] })
     setEditing(null)
@@ -249,7 +251,7 @@ function Book({ settings, onChange }: { settings: TacticSettings; onChange: (s: 
       <div className="mt-2 flex flex-col gap-2">
         {book.map((b) => {
           const i = picked.indexOf(b.id)
-          const pct = settings.einstudiert[classify(b)]
+          const pct = b.einst ?? settings.einstudiert[classify(b)]
           return (
             <div
               key={b.id}

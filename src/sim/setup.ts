@@ -1,7 +1,7 @@
 // Taktikbuch: Ein Angriff besteht aus Weg und Aufgabe für jeden Spieler.
 // Die alten vier Taktiken sind fertige Vorlagen darin.
 
-import type { AttackTactic, Level, Player, Role, Site, Target } from './types'
+import type { AttackTactic, Level, Player, Role, RoundLog, Site, Target } from './types'
 
 /** Wo der Spieler wartet, bevor es losgeht */
 export type Weg = 'A_unten' | 'A_mitte' | 'B_unten' | 'B_mitte'
@@ -21,6 +21,8 @@ export interface AttackSetup {
   /** Ziel und Tempo: Im Taktikbuch gehören sie zum Setup */
   ziel?: Target
   tempo?: Level
+  /** Wie gut das Team das Setup kann, 0 bis 100 */
+  einst?: number
   /** Befehle nach Spieler-ID; wer fehlt, bekommt den Befehl seiner Rolle aus der Vorlage */
   orders: Record<string, Order>
 }
@@ -141,8 +143,13 @@ export function fit(p: Player, a: Aufgabe): number {
 }
 
 /** Das Taktikbuch zu Beginn: die alten Taktiken als fertige Einträge */
-export function starterBook(players: Player[]): AttackSetup[] {
-  const mk = (tactic: AttackTactic, target: Site, id: string, name: string): AttackSetup => ({ ...setupFromTactic(tactic, target, players), id, name })
+export function starterBook(players: Player[], einst: Record<AttackTactic, number> = { rush: 90, default: 75, split: 40, fake: 20 }): AttackSetup[] {
+  const mk = (tactic: AttackTactic, target: Site, id: string, name: string): AttackSetup => ({
+    ...setupFromTactic(tactic, target, players),
+    id,
+    name,
+    einst: einst[tactic],
+  })
   return [
     mk('rush', 'B', 'rush-b', 'Rush B'),
     mk('default', 'B', 'default', 'Default'),
@@ -163,4 +170,68 @@ export function describe(s: AttackSetup): string {
   if (n('laerm')) parts.push(`${n('laerm')} machen Lärm`)
   if (n('linie')) parts.push(n('linie') === 1 ? '1 hält Linie' : `${n('linie')} halten Linie`)
   return parts.join(' · ')
+}
+
+/** So gut sitzt ein ganz neues Setup */
+export const NEW_EINST = 30
+
+/** Einstudiert nach einer Änderung: Pro Spieler mit neuem Befehl 10 Punkte weniger, ein neuer Ablauf kostet 20 */
+export function einstAfterEdit(before: AttackSetup, after: AttackSetup): number {
+  const old = before.einst ?? NEW_EINST
+  let loss = 0
+  for (const [id, o] of Object.entries(after.orders)) {
+    const p = before.orders[id]
+    if (!p || p.weg !== o.weg || p.aufgabe !== o.aufgabe) loss += 10
+  }
+  if (before.sofort !== after.sofort) loss += 20
+  return Math.max(Math.min(old, NEW_EINST), old - loss)
+}
+
+/** Wie das Team mit dem Taktikbuch angreift: Hauptplan zuerst, nach zwei verlorenen Runden in Folge das nächste Setup */
+export function bookIndex(results: boolean[], count: number): number {
+  let idx = 0
+  let lost = 0
+  for (const won of results) {
+    if (won) lost = 0
+    else if (++lost >= 2) {
+      idx = (idx + 1) % count
+      lost = 0
+    }
+  }
+  return idx
+}
+
+export interface SetupStat {
+  id: string
+  name: string
+  played: number
+  won: number
+  /** Eröffnungsduelle in diesen Runden gewonnen */
+  openings: number
+  /** Wer in diesen Runden am meisten getroffen hat */
+  best?: { nick: string; kills: number; aufgabe: Aufgabe }
+}
+
+/** Was jedes Setup im Match gebracht hat */
+export function setupStats(rounds: RoundLog[], team: 0 | 1, players: Player[]): SetupStat[] {
+  const out = new Map<string, SetupStat & { kills: Record<string, number> }>()
+  const mine = new Set(players.map((p) => p.id))
+  for (const r of rounds) {
+    const s = r.tIdx === team ? r.plans[team].setup : undefined
+    if (!s) continue
+    const st = out.get(s.id) ?? { id: s.id, name: s.name, played: 0, won: 0, openings: 0, kills: {} }
+    st.played++
+    if (r.winner === team) st.won++
+    const kills = r.events.filter((e) => e.type === 'kill')
+    const first = kills[0]
+    if (first && first.type === 'kill' && mine.has(first.killer)) st.openings++
+    for (const k of kills) if (k.type === 'kill' && mine.has(k.killer)) st.kills[k.killer] = (st.kills[k.killer] ?? 0) + 1
+    out.set(s.id, st)
+    const top = Object.entries(st.kills).sort((a, b) => b[1] - a[1])[0]
+    if (top) {
+      const p = players.find((x) => x.id === top[0])!
+      st.best = { nick: p.nick, kills: top[1], aufgabe: s.orders[p.id]?.aufgabe ?? ROLE_TASK[p.role] }
+    }
+  }
+  return [...out.values()].map(({ kills: _k, ...rest }) => rest).sort((a, b) => b.played - a.played)
 }

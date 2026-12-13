@@ -1,5 +1,6 @@
 // Einstudiert: Taktiken sitzen besser, je öfter sie gespielt werden.
 
+import type { AttackSetup } from './setup'
 import type { RoundLog, TacticId } from './types'
 
 /** Prozentpunkte pro gespielter Runde: etwa 1 Punkt pro zwei Runden */
@@ -17,4 +18,14 @@ export function practiceFromMatch(einst: Einstudiert, rounds: RoundLog[], team: 
   const out = { ...einst }
   for (const [t, n] of Object.entries(used) as [TacticId, number][]) out[t] = Math.min(100, Math.round((out[t] ?? 0) + n * PRACTICE_PER_ROUND))
   return out
+}
+
+/** Setups aus dem Taktikbuch werden mit jeder gespielten Runde sicherer */
+export function practiceBook(book: AttackSetup[], rounds: RoundLog[], team: 0 | 1): AttackSetup[] {
+  const used: Record<string, number> = {}
+  for (const r of rounds) {
+    const id = r.plans[team].setup?.id
+    if (id) used[id] = (used[id] ?? 0) + 1
+  }
+  return book.map((b) => (used[b.id] ? { ...b, einst: Math.min(100, Math.round((b.einst ?? 0) + used[b.id] * PRACTICE_PER_ROUND)) } : b))
 }
