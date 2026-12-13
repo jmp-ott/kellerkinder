@@ -103,7 +103,12 @@ export function describeRound(r: RoundLog, rounds: RoundLog[], teams: [Team, Tea
     const survivors = teams[0].players.filter((p) => !kills.some((k) => k.victim === p.id)).map((p) => p.nick)
     return {
       tag: `${worst.own} gegen ${worst.opp} gewonnen`,
-      text: survivors.length === 1 ? `${survivors[0]} hat die Runde in Unterzahl noch gedreht.` : `In Unterzahl haben ${list(survivors)} die Runde noch gedreht.`,
+      text:
+        survivors.length === 0
+          ? 'Alle waren gefallen, aber die gelegte Bombe ist trotzdem explodiert.'
+          : survivors.length === 1
+            ? `${survivors[0]} hat die Runde in Unterzahl noch gedreht.`
+            : `In Unterzahl haben ${list(survivors)} die Runde noch gedreht.`,
     }
   }
   if (r.buys[0] === 'eco' && r.buys[1] !== 'eco') return { tag: 'Eco gewonnen', text: `Mit kaum Ausrüstung habt ihr ${opp} geschlagen. Das kostet sie viel Geld.` }

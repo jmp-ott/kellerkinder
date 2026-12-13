@@ -99,18 +99,19 @@ const STYLE_TEXT: Record<AiStyle, string> = {
 }
 
 /** Was der Gegner über eure Angriffe weiß, als Satz */
-export function knowledgeText(name: string, memory?: { A: number; B: number }): string | null {
+export function knowledgeText(name: string, memory?: { A: number; B: number; rush?: number }): string | null {
   if (!memory) return null
   const total = memory.A + memory.B
   if (total < 2) return null
   const fav = memory.A >= memory.B ? 'A' : 'B'
   const share = Math.max(memory.A, memory.B) / total
-  if (share < 0.6) return `${name} hat gesehen, dass ihr A und B mischt.`
-  return `${name} hat gesehen, dass ihr meistens auf ${fav} geht, und wird dort stapeln.`
+  const rushy = (memory.rush ?? 0) / total > 0.5
+  const site = share < 0.6 ? `${name} hat gesehen, dass ihr A und B mischt` : `${name} hat gesehen, dass ihr meistens auf ${fav} geht, und wird dort stapeln`
+  return rushy ? `${site}. Weil ihr oft rusht, werden sie euch früh entgegengehen.` : `${site}.`
 }
 
 /** Ein Satz des Analysten über den Gegner */
-export function analystNote(style: AiStyle | undefined, name?: string, memory?: { A: number; B: number }): string {
+export function analystNote(style: AiStyle | undefined, name?: string, memory?: { A: number; B: number; rush?: number }): string {
   const base = style ? STYLE_TEXT[style] : 'Über diesen Gegner wissen wir noch wenig.'
   const know = name ? knowledgeText(name, memory) : null
   return know ? `${base} ${know}` : base

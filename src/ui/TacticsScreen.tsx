@@ -25,7 +25,7 @@ interface Props {
   halftime?: boolean
   history?: History
   /** Was der Gegner über eure Angriffe weiß */
-  memory?: { A: number; B: number }
+  memory?: { A: number; B: number; rush?: number }
 }
 
 export default function TacticsScreen({ settings, onChange, opponent, halftime, history, memory }: Props) {

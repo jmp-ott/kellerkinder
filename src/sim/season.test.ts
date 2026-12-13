@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { SLIDERS_DEFAULT, aiEinstudiert, aiPlanner, fixedPlanner } from './ai'
-import { DEFAULT_RULES, Match } from './match'
+import { DEFAULT_RULES, Match, type Planner } from './match'
 import { DAYS, MEMORY_WEIGHT, OWN_ID, finished, fixtures, matchSeed, memoryFor, newSeason, recordDay, table, teamById, ticker, type Season } from './season'
 import { KRAKEN, NORDWIND } from './teams'
+import type { AttackTactic, Target } from './types'
 
 const EINST = { rush: 90, default: 75, split: 40, fake: 20, standard: 75, stack: 60 }
 const rushB = fixedPlanner(
@@ -91,4 +92,41 @@ describe('Mini-Saison', () => {
     }
     expect(stackShare(memory) - stackShare()).toBeGreaterThan(0.25)
   }, 60000)
+
+  it('über ganze Saisons: Sturheit verliert, keine feste Taktik dominiert', () => {
+    const fp = (t: AttackTactic, z: Target, tempo: 0 | 1 | 2 = 1): Planner =>
+      fixedPlanner({ tactic: t, sliders: { ...SLIDERS_DEFAULT, ziel: z, tempo } }, { tactic: 'standard', sliders: SLIDERS_DEFAULT })
+    const rate = (pl: Planner) => {
+      let wins = 0
+      let games = 0
+      for (let k = 1; k <= 16; k++) {
+        let s = newSeason(k)
+        while (!finished(s)) {
+          const day = s.day + 1
+          const oppId = fixtures(day)[0].away
+          const opp = teamById(oppId, NORDWIND)
+          const m = new Match({
+            seed: matchSeed(s, day, 0),
+            teams: [NORDWIND, opp],
+            planners: [pl, aiPlanner(opp.style!, memoryFor(s, oppId))],
+            buyRules: [DEFAULT_RULES, DEFAULT_RULES],
+            einstudiert: [EINST, aiEinstudiert(opp.style!)],
+            autoTimeout: [false, true],
+          }).playAll()
+          games++
+          if (m.winner === 0) wins++
+          s = recordDay(s, NORDWIND, m)
+        }
+      }
+      return wins / games
+    }
+    const stubborn = rate(fp('rush', 'B', 2))
+    const rushOpen = rate(fp('rush', 'offen', 2))
+    const defOpen = rate(fp('default', 'offen'))
+    expect(rushOpen - stubborn).toBeGreaterThan(0.06)
+    for (const r of [rushOpen, defOpen]) {
+      expect(r).toBeGreaterThan(0.45)
+      expect(r).toBeLessThan(0.63)
+    }
+  }, 120000)
 })

@@ -13,7 +13,7 @@ Diese Datei hält fest, was gebaut ist, was entschieden wurde und was später ko
 | 5. Timeout | fertig |
 | 6. Debrief | fertig |
 | 7. Mini-Saison | fertig |
-| 8. Polish | in Arbeit |
+| 8. Polish | fertig, Offline-Test auf dem iPhone steht aus |
 
 Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUFTRAG.md`. Erst bei zweimal „ja“ geht es mit Version 1 weiter.
 
@@ -38,7 +38,20 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 - Gegner: Ostwall schwächer, Kraken etwa gleich stark, Rotfuchs klar stärker.
 - Spielplan: 4x Kraken, 3x Rotfuchs, 3x Ostwall. Die KI-Teams spielen auch gegeneinander.
 - Punkte in der Liga: Sieg 2, Unentschieden 1, Niederlage 0.
-- Gegner merken sich deine Angriffe; Matches gegen andere Teams zählen halb.
+- Gegner merken sich deine Angriffe (Platz und wie oft du rushst); Matches gegen andere Teams zählen halb.
+- Wer oft rusht, trifft auf Verteidiger, die ihm früh entgegengehen. Das bremst den Rush, macht sie aber gegen langsame Angriffe verwundbar.
+
+## Balance über ganze Saisons (Test in `season.test.ts`)
+
+Gemessen über 30 simulierte Saisons, jeweils mit fester Taktik:
+
+| Spielweise | Siege |
+| --- | --- |
+| Immer Rush auf B | 42 % |
+| Rush, Ziel offen | 56 % |
+| Default, Ziel offen | 56 % |
+| Split, Ziel offen | 52 % |
+| Zufällig gemischt | 56 % |
 
 ## Für später (Version 1 und danach)
 

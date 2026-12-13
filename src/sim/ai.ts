@@ -45,6 +45,8 @@ export function aiEinstudiert(style: AiStyle): Partial<Record<TacticId, number>>
 export interface OpponentMemory {
   A: number
   B: number
+  /** Wie viele dieser Angriffe ein Rush waren */
+  rush?: number
 }
 
 export function aiPlanner(style: AiStyle, memory?: OpponentMemory): Planner {
@@ -79,9 +81,14 @@ export function aiPlanner(style: AiStyle, memory?: OpponentMemory): Planner {
     const lean = total ? Math.abs(count.A - count.B) / total : 0
     const favourite: Site = count.A >= count.B ? 'A' : 'B'
     const stackChance = Math.min(0.85, s.stackBase + lean * s.adapt * Math.min(1, total / 4))
+    // Rusht der Gegner oft, gehen die Verteidiger ihm früh entgegen
+    let rushes = memory?.rush ?? 0
+    for (const h of ctx.history) if (h.tIdx !== ctx.self && h.plans[h.tIdx].tactic === 'rush') rushes += 1
+    const rushShare = total ? rushes / total : 0
+    const aggr: Level = total >= 4 && rushShare > 0.4 && rng.chance(Math.min(0.9, rushShare * s.adapt * 1.3)) ? 2 : s.defAggr
     if (rng.chance(stackChance)) {
-      return { tactic: 'stack', sliders: { tempo: 1, ziel: total ? favourite : 'offen', aggressivitaet: s.defAggr, granaten: s.gran } }
+      return { tactic: 'stack', sliders: { tempo: 1, ziel: total ? favourite : 'offen', aggressivitaet: aggr, granaten: s.gran } }
     }
-    return { tactic: 'standard', sliders: { tempo: 1, ziel: 'offen', aggressivitaet: s.defAggr, granaten: s.gran } }
+    return { tactic: 'standard', sliders: { tempo: 1, ziel: 'offen', aggressivitaet: aggr, granaten: s.gran } }
   }
 }

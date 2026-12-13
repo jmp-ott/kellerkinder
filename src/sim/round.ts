@@ -32,7 +32,11 @@ export const TUNING = {
   trade: 0.8,
   resolvePerTick: 0.55,
   /** Wer im Rush rennt, trifft schlechter */
-  rushRun: 0.6,
+  rushRun: 0.9,
+  /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
+  aggrVsRush: 1.5,
+  /** ... stehen aber gegen langsame Angriffe offen */
+  aggrExposed: 0.4,
 }
 
 export interface TeamInRound {
@@ -320,6 +324,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       if (moving(a, t)) s += (tAggr - 1) * 0.15 - (tactic === 'rush' ? TUNING.rushRun : 0)
     } else {
       s += coord(cSet, cts, 0.8)
+      const forward = !!a.spot && a.spot === SPOTS[`${a.spot.site === 'mid' ? 'MID' : a.spot.site + '1'}x`]
+      if (cAggr === 2 && forward) s += tactic === 'rush' ? (moving(o, t) ? TUNING.aggrVsRush : 0) : -TUNING.aggrExposed
     }
     if (a.p.role === 'entry' && firstDuel[a.team] && a.side === 'T') s += TUNING.entry
     if (a.p.role === 'lurker' && o.side === 'CT' && moving(o, t)) s += TUNING.lurker

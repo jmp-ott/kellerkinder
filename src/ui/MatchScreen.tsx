@@ -48,6 +48,7 @@ interface Props {
 }
 
 const money = (n: number) => `$ ${n.toLocaleString('de-DE')}`
+const BUY_LABEL = { pistol: 'Pistolen', eco: 'Eco', force: 'Force', full: 'Voll' } as const
 
 export default function MatchScreen(props: Props) {
   return <MatchView {...props} />
@@ -235,7 +236,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
               <Crest team={teams[0].id} />
               <span className="font-cond text-[18px] font-extrabold tracking-[0.03em]">{teams[0].short}</span>
             </div>
-            <span className="text-own text-[13px] font-bold">{money(cash(0))}</span>
+            <span className="text-own text-[13px] font-bold">{money(cash(0))}<span className="text-ink-3 ml-[6px] text-[11px] font-semibold tracking-[0.08em] uppercase">{BUY_LABEL[round.buys[0]]}</span></span>
           </div>
           <div className="flex flex-col items-center">
             <div className="font-cond text-[42px] leading-none font-extrabold">
@@ -252,7 +253,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
               <span className="font-cond text-[18px] font-extrabold tracking-[0.03em]">{teams[1].short}</span>
               <Crest team={teams[1].id} />
             </div>
-            <span className="text-enemy text-[13px] font-bold">{money(cash(1))}</span>
+            <span className="text-enemy text-[13px] font-bold"><span className="text-ink-3 mr-[6px] text-[11px] font-semibold tracking-[0.08em] uppercase">{BUY_LABEL[round.buys[1]]}</span>{money(cash(1))}</span>
           </div>
         </div>
         <div className="mt-3 flex h-[6px] items-center gap-[3px]">

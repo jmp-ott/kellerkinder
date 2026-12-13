@@ -24,6 +24,8 @@ export interface Result extends Fixture {
   rounds: number
   /** Wohin Nordwind in diesem Match angegriffen hat */
   targets?: Record<Site, number>
+  /** Wie oft Nordwind dabei gerusht hat */
+  rushes?: number
 }
 
 export interface Season {
@@ -60,12 +62,13 @@ export const MEMORY_WEIGHT = { self: 0.5, others: 0.25 }
 
 /** Was ein Gegner über eure Angriffe weiß */
 export function memoryFor(s: Season, oppId: string): OpponentMemory {
-  const m = { A: 0, B: 0 }
+  const m = { A: 0, B: 0, rush: 0 }
   for (const r of s.results) {
     if (!r.targets) continue
     const w = r.away === oppId || r.home === oppId ? MEMORY_WEIGHT.self : MEMORY_WEIGHT.others
     m.A += r.targets.A * w
     m.B += r.targets.B * w
+    m.rush += (r.rushes ?? 0) * w
   }
   return m
 }
@@ -100,7 +103,13 @@ export function targetsOf(m: Match, team: 0 | 1): Record<Site, number> {
 export function recordDay(s: Season, own: Team, m: Match): Season {
   const day = s.day + 1
   const [mine, other] = fixtures(day)
-  const res: Result = { ...mine, score: [...m.score] as [number, number], rounds: m.rounds.length, targets: targetsOf(m, 0) }
+  const res: Result = {
+    ...mine,
+    score: [...m.score] as [number, number],
+    rounds: m.rounds.length,
+    targets: targetsOf(m, 0),
+    rushes: m.rounds.filter((r) => r.tIdx === 0 && r.plans[0].tactic === 'rush').length,
+  }
   const a = teamById(other.home, own)
   const b = teamById(other.away, own)
   const ai = simulateMatch({
