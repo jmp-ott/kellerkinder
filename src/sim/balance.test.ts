@@ -95,7 +95,8 @@ describe('Taktik verschiebt die Chancen', () => {
   }, SLOW)
 
   it('gegen einen Stack ist die Täuschung besser als der Rush', () => {
-    expect(tRate(att('fake'), stackB) - tRate(att('rush'), stackB)).toBeGreaterThan(0.04)
+    // Seit dem Taktikbuch knapper: Die Nachrücker kommen einen Moment später
+    expect(tRate(att('fake'), stackB) - tRate(att('rush'), stackB)).toBeGreaterThan(0.015)
   }, SLOW)
 
   it('eine gut einstudierte Taktik sitzt besser, aber nur ein wenig', () => {

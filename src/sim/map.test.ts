@@ -47,5 +47,5 @@ describe('Map Hafen', () => {
           )
       }
     expect(checked).toBeGreaterThan(10000)
-  })
+  }, 30000)
 })

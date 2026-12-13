@@ -3,6 +3,7 @@
 
 import { NODES, RETAKE_STAGE, ROUTES, SITE_RADIUS, SPOTS, T_SIDE, clearLine, dist, nearestReachableNode, shortestPath, zoneName, type Spot } from './map'
 import type { Rng } from './rng'
+import { ROLE_TASK, classify, fit, setupFromTactic, templateOrders, type Aufgabe, type Order } from './setup'
 import type { AttackTactic, EndReason, Equip, Frame, Player, RoundEvent, Side, SidePlan, Site, Team } from './types'
 
 export const DT = 0.5
@@ -27,6 +28,12 @@ export const TUNING = {
   utility: 1.0,
   coordination: 0.25,
   entry: 0.3,
+  /** Wie stark die Passung von Spieler und Aufgabe wirkt */
+  fit: 1,
+  /** Vorteil, wenn Angreifer aus zwei Richtungen auf den Platz kommen */
+  zange: 1.5,
+  /** Nachteil der AWP, wenn ihr Träger läuft */
+  awpClose: 3,
   lurker: 0.35,
   awpLong: 0.6,
   trade: 0.8,
@@ -100,6 +107,8 @@ interface Agent {
   spot?: Spot
   anchor: boolean
   tradeVs?: { id: string; until: number }
+  /** Weg und Aufgabe im Angriff */
+  order?: Order
   jx: number
   jy: number
 }
@@ -203,9 +212,12 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
 
   // ---------- Angriff ----------
   const tPlan = tSet.plan
-  const tactic: AttackTactic = (['rush', 'default', 'split', 'fake'] as const).includes(tPlan.tactic as AttackTactic)
-    ? (tPlan.tactic as AttackTactic)
-    : 'default'
+  const own = tPlan.setup
+  const tactic: AttackTactic = own
+    ? classify(own)
+    : (['rush', 'default', 'split', 'fake'] as const).includes(tPlan.tactic as AttackTactic)
+      ? (tPlan.tactic as AttackTactic)
+      : 'default'
   const tempo = tPlan.sliders.tempo
   const igl = byRole(ts, 'igl')
   // Zu Rundenbeginn weiß der Angreifer wenig: ein Rush liest gar nicht, sonst nur grobe Infos aus der Mitte
@@ -220,6 +232,10 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
   }
 
   let target: Site = tPlan.sliders.ziel === 'offen' ? readTarget(iglRead) : tPlan.sliders.ziel
+  // Jeder Angreifer bekommt Weg und Aufgabe: aus dem Taktikbuch oder aus der Vorlage seiner Rolle
+  const book = own ?? setupFromTactic(tactic, target, ts.map((a) => a.p))
+  const byTemplate = templateOrders(tactic, target)
+  for (const a of ts) a.order = book.orders[a.p.id] ?? byTemplate[a.p.role]
   const speedF = [0.85, 1, 1.15][tempo] * (tactic === 'rush' ? 1.12 : 1)
   for (const a of ts) a.speed *= speedF
   const execBase = { rush: 0, split: 16, fake: 24, default: 32 }[tactic]
@@ -232,32 +248,10 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     const r = ROUTES[route]
     followRoute(a, r.path.slice(0, r.path.indexOf(r.stage) + 1))
   }
-  const fakeSite = other(target)
   let fakeActive = false
-  const groupMain = new Set<Agent>()
-  if (tactic === 'rush') {
-    ts.forEach((a) => groupMain.add(a))
-  } else if (tactic === 'split') {
-    for (const a of ts) {
-      if (a.p.role === 'awp' || a.p.role === 'lurker') stage(a, `${target}_mitte`)
-      else stage(a, `${target}_unten`)
-      groupMain.add(a)
-    }
-  } else if (tactic === 'fake') {
-    for (const a of ts) {
-      if (a.p.role === 'support' || a.p.role === 'lurker') stage(a, `${fakeSite}_unten`)
-      else {
-        stage(a, `${target}_unten`)
-        groupMain.add(a)
-      }
-    }
-  } else {
-    for (const a of ts) {
-      if (a.p.role === 'entry' || a.p.role === 'support') stage(a, 'B_unten')
-      else if (a.p.role === 'lurker') stage(a, 'A_unten')
-      else stage(a, 'B_mitte')
-    }
-  }
+  let fakeSite: Site = other(target)
+  const noisy = ts.filter((a) => a.order!.aufgabe === 'laerm')
+  if (!book.sofort) for (const a of ts) stage(a, a.order!.weg)
 
   const sitePoint = (s: Site, a: Agent): Point => ({ x: NODES[s].x + a.jx * 1.4, y: NODES[s].y + a.jy * 1.4 })
   const goSite = (a: Agent, s: Site) => routeTo(a, s, sitePoint(s, a))
@@ -266,18 +260,25 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
   type Job = { t: number; run: () => void }
   const jobs: Job[] = []
   const at = (t: number, run: () => void) => jobs.push({ t, run })
+  // Wer später losgeht: Lurker kommen spät von der Seite, wer eine Linie hält, rückt nach, die Täuscher zuletzt
+  const LATE: Record<Aufgabe, number> = { erster: 0, nach: 0.6, lurk: 6, linie: 3, laerm: 5 }
 
-  if (tactic === 'rush') {
-    for (const a of ts) at(delays.get(a)! * 0.4 + (a.p.role === 'entry' ? 0 : 0.5), () => followRoute(a, ROUTES[`${target}_unten`].path))
+  if (book.sofort) {
+    for (const a of ts) {
+      const o = a.order!
+      const start = delays.get(a)! * 0.4 + (o.aufgabe === 'erster' ? 0 : 0.5) + (o.aufgabe === 'lurk' ? 4 : 0)
+      at(start, () => followRoute(a, ROUTES[`${target}_${o.weg.slice(2)}`].path))
+    }
     at(2, () => events.push({ t: 2, type: 'execute', team: tIdx, tactic, site: target }))
   } else {
-    if (tactic === 'fake') {
+    if (noisy.length) {
       at(execTime - 7, () => {
+        fakeSite = other(target)
         events.push({ t: execTime - 7, type: 'fake', team: tIdx, site: fakeSite })
         fakeActive = true
         // Die Täuscher machen Lärm vor dem Platz, ohne hineinzulaufen
         const f = FAKE_POINT[fakeSite]
-        for (const a of ts) if (a.alive && !groupMain.has(a)) routeTo(a, f.node, { x: f.x + a.jx, y: f.y + a.jy })
+        for (const a of noisy) if (a.alive) routeTo(a, f.node, { x: f.x + a.jx, y: f.y + a.jy })
       })
     }
     at(execTime, () => {
@@ -285,8 +286,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       events.push({ t: execTime, type: 'execute', team: tIdx, tactic, site: target })
       for (const a of ts) {
         if (!a.alive) continue
-        const late = tactic === 'fake' && !groupMain.has(a) ? 5 : a.p.role === 'lurker' && tactic === 'default' ? 6 : 0
-        at(execTime + delays.get(a)! + late, () => a.alive && !planted && goSite(a, target))
+        at(execTime + delays.get(a)! + LATE[a.order!.aufgabe], () => a.alive && !planted && goSite(a, target))
       }
     })
   }
@@ -340,9 +340,20 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       const forward = !!a.spot && a.spot === SPOTS[`${a.spot.site === 'mid' ? 'MID' : a.spot.site + '1'}x`]
       if (cAggr === 2 && forward) s += tactic === 'rush' ? (moving(o, t) ? TUNING.aggrVsRush : 0) : -TUNING.aggrExposed
     }
-    if (a.p.role === 'entry' && firstDuel[a.team] && a.side === 'T') s += TUNING.entry
-    if (a.p.role === 'lurker' && o.side === 'CT' && moving(o, t)) s += TUNING.lurker
-    if (a.equip === 'awp') s += d > 45 && !moving(a, t) ? TUNING.awpLong : -0.4
+    if (a.side === 'T' && a.order) {
+      // Wer besser zu seiner Aufgabe passt als zur üblichen Aufgabe seiner Rolle, spielt besser, und umgekehrt
+      s += TUNING.fit * (fit(a.p, a.order.aufgabe) - fit(a.p, ROLE_TASK[a.p.role]))
+      if (a.order.aufgabe === 'erster' && firstDuel[a.team]) s += TUNING.entry
+      // Zange: Kommen Angreifer aus zwei Richtungen auf den Platz, können die Verteidiger nicht beide halten
+      if (!planted && dist(a.x, a.y, NODES[target].x, NODES[target].y) < SITE_RADIUS * 2.5) {
+        const dirs = new Set(
+          ts.filter((x) => x.alive && x.order!.weg[0] === target && dist(x.x, x.y, NODES[target].x, NODES[target].y) < SITE_RADIUS * 3).map((x) => x.order!.weg.slice(2)),
+        )
+        if (dirs.size === 2) s += TUNING.zange
+      }
+      if (a.order.aufgabe === 'lurk' && o.side === 'CT' && moving(o, t)) s += TUNING.lurker
+    }
+    if (a.equip === 'awp') s += d > 45 && !moving(a, t) ? TUNING.awpLong : moving(a, t) ? -TUNING.awpClose : -0.4
     if (a.tradeVs && a.tradeVs.id === o.p.id && t < a.tradeVs.until) s += TUNING.trade + (at_.teamplay - 10) / 16
     const mates = agents.filter((x) => x.alive && x.team === a.team).length
     const foes = agents.filter((x) => x.alive && x.team !== a.team).length
