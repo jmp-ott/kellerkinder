@@ -1,7 +1,7 @@
 // Zeichnet die Map Hafen und die Spieler mit PixiJS. Simuliert nichts.
 
 import { Application, Container, Graphics, Text } from 'pixi.js'
-import { MAP_SIZE } from '../sim/map'
+import { FLOORS, MAP_SIZE } from '../sim/map'
 import type { FrameState } from './playback'
 
 export const COLORS = {
@@ -100,15 +100,7 @@ export class MapView {
   private drawStatic() {
     const g = new Graphics()
     g.roundRect(0, 0, MAP_SIZE, MAP_SIZE, 12).fill(COLORS.bg)
-    for (const [x, y, w, h] of [
-      [28, 38, 302, 44],
-      [28, 276, 302, 44],
-      [28, 38, 44, 282],
-      [286, 38, 44, 282],
-      [158, 38, 42, 282],
-      [72, 168, 86, 30],
-    ])
-      g.roundRect(x, y, w, h, 4).fill(COLORS.floor)
+    for (const [x, y, w, h] of FLOORS) g.roundRect(x, y, w, h, 4).fill(COLORS.floor)
     for (const [x, y] of [
       [28, 38],
       [218, 228],

@@ -1,7 +1,7 @@
 // Eine Runde: Bewegungen und Duelle in halben Sekunden.
 // Ergebnis ist ein Protokoll (Bilder und Ereignisse), das der Viewer nur abspielt.
 
-import { NODES, RETAKE_STAGE, ROUTES, SITE_RADIUS, SPOTS, dist, nearestNode, shortestPath, zoneName, type Spot } from './map'
+import { NODES, RETAKE_STAGE, ROUTES, SITE_RADIUS, SPOTS, T_SIDE, clearLine, dist, nearestReachableNode, shortestPath, zoneName, type Spot } from './map'
 import type { Rng } from './rng'
 import type { AttackTactic, EndReason, Equip, Frame, Player, RoundEvent, Side, SidePlan, Site, Team } from './types'
 
@@ -11,6 +11,8 @@ export const BOMB_TIME = 40
 const DEFUSE_TIME = 5
 const PLANT_TIME = 3
 const CONTACT = 70
+/** Ab dieser Nähe zu einem Platz hören die Verteidiger die Angreifer */
+const ALERT_RADIUS = 108
 const BASE_SPEED = 15
 
 /** Stellschrauben der Balance an einem Ort */
@@ -18,7 +20,7 @@ export const TUNING = {
   /** Je größer, desto mehr Zufall in jedem Duell */
   duelSpread: 3.2,
   /** Wie stark die Spielerwerte ins Duell eingehen */
-  skillWeight: 0.15,
+  skillWeight: 0.13,
   equip: { eco: 0, pistol: 0.8, force: 2.0, full: 3, awp: 3 } as Record<Equip, number>,
   hold: 2.9,
   holdForward: 2.9,
@@ -93,8 +95,8 @@ interface Agent {
 
 /** Wo die Täuscher Druck machen: nah genug für Lärm, weit genug für keinen Kampf */
 const FAKE_POINT: Record<Site, { x: number; y: number; node: string }> = {
-  A: { x: 50, y: 158, node: 'TL' },
-  B: { x: 190, y: 300, node: 'MB' },
+  A: { x: 50, y: 156, node: 'TL' },
+  B: { x: 200, y: 300, node: 'MB' },
 }
 
 const other = (s: Site): Site => (s === 'A' ? 'B' : 'A')
@@ -147,7 +149,11 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
   const avg = (list: Agent[], key: keyof Player['attrs']) => list.reduce((s, a) => s + a.p.attrs[key], 0) / Math.max(1, list.length)
 
   const routeTo = (a: Agent, to: string, final?: Point) => {
-    const path = shortestPath(nearestNode(a.x, a.y), to).slice(1)
+    const start = nearestReachableNode(a.x, a.y)
+    const path = shortestPath(start, to, a.side === 'CT' ? T_SIDE : undefined)
+    // Liegt der Start nicht auf dem Weg zurück, direkt zum Startpunkt laufen
+    if (path.length < 2 || dist(a.x, a.y, NODES[start].x, NODES[start].y) > 12) path.unshift('')
+    path.shift()
     a.way = path.map((n) => ({ x: NODES[n].x + a.jx, y: NODES[n].y + a.jy, node: n }))
     if (final) a.way.push(final)
   }
@@ -335,12 +341,16 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     const delay = 2.5 + (20 - komm) / 5 + rng.range(0, 2)
     at(t + delay, () => {
       if (planted) return
+      let fooled = false
       let seen = ts.filter((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 120).length
       if (seen === 0) return
       // Eine gute Täuschung mit viel Granaten klingt wie der ganze Angriff
       if (fakeActive && s === fakeSite) {
-        const sell = 0.15 + avg(ts, 'utility') / 40 + [-0.1, 0, 0.1][tGran] + (tSet.einstudiert - 50) / 200 - (sv - 10) / 40
-        if (rng.chance(clamp(sell, 0.1, 0.85))) seen = 3
+        const sell = 0.12 + avg(ts, 'utility') / 40 + [-0.1, 0, 0.1][tGran] + (tSet.einstudiert - 50) / 200 - (sv - 10) / 40
+        if (rng.chance(clamp(sell, 0.1, 0.85))) {
+          seen = 3
+          fooled = true
+        }
       }
       let count = 0
       for (const c of cts) {
@@ -349,7 +359,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         let go: boolean
         if (seen >= 3) go = isMid || !c.anchor
         else go = (isMid && seen >= 2) || (!c.anchor && rng.chance(clamp(0.6 - sv / 40, 0.1, 0.6)))
-        if (!go) continue
+        // Auf eine Täuschung fallen höchstens zwei herein
+        if (!go || (fooled && count >= 2)) continue
         c.spot = { ...SPOTS[`${s}1`], site: s }
         goSite(c, s)
         count++
@@ -405,7 +416,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       for (const b of alive)
         if (a.side === 'T' && b.side === 'CT') {
           const d = dist(a.x, a.y, b.x, b.y)
-          if (d < CONTACT) {
+          // Duelle nur bei freier Sicht, Wände schützen
+          if (d < CONTACT && clearLine(a.x, a.y, b.x, b.y)) {
             pairs.push([a, b, d])
             a.inContact = true
             b.inContact = true
@@ -453,7 +465,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
 
     // Angreifer in der Nähe eines Platzes lösen die Rotation aus
     for (const s of ['A', 'B'] as Site[])
-      if (!alerted.has(s) && ts.some((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 95)) alert(s, t)
+      if (!alerted.has(s) && ts.some((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < ALERT_RADIUS)) alert(s, t)
 
     const tAlive = ts.filter((a) => a.alive)
     const cAlive = cts.filter((a) => a.alive)
@@ -503,7 +515,9 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         const ready = cAlive.every((c) => !c.way.length || dist(c.x, c.y, st.x, st.y) < 30)
         if (ready || t - plantedAt > 20) retakeGo = true
       }
-      if (retakeGo) for (const c of cAlive) if (!c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) c.way = [{ x: bomb.x + c.jx, y: bomb.y + c.jy }, { x: bomb.x, y: bomb.y }]
+      if (retakeGo)
+        for (const c of cAlive)
+          if (!c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) routeTo(c, planted, { x: bomb.x, y: bomb.y })
     }
 
     if (winner === null) {

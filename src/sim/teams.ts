@@ -40,10 +40,10 @@ export const KRAKEN: Team = {
   short: 'KRAKEN',
   style: 'kraken',
   players: [
-    player('kraken', 'krk', 'igl', [11, 11, 16, 13, 12, 15, 12, 13, 13, 16]),
-    player('kraken', 'vex', 'awp', [15, 14, 11, 14, 8, 10, 12, 12, 11, 6]),
-    player('kraken', 'ozzy', 'entry', [13, 14, 10, 10, 10, 11, 11, 10, 11, 6]),
-    player('kraken', 'nils', 'support', [11, 10, 13, 12, 14, 13, 11, 12, 14, 9]),
+    player('kraken', 'krk', 'igl', [12, 12, 16, 13, 12, 15, 12, 13, 13, 16]),
+    player('kraken', 'vex', 'awp', [16, 15, 11, 14, 8, 10, 12, 12, 11, 6]),
+    player('kraken', 'ozzy', 'entry', [14, 15, 10, 10, 10, 11, 11, 10, 11, 6]),
+    player('kraken', 'nils', 'support', [12, 11, 13, 12, 14, 13, 11, 12, 14, 9]),
     player('kraken', 'tmo', 'lurker', [12, 12, 12, 12, 9, 10, 12, 11, 10, 7]),
   ],
 }
