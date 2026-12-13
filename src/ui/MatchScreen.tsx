@@ -173,7 +173,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
 
   const applyHalftime = () => {
     match.setPlan(0, plannerFor(draft), draft.buyRules)
-    onSettings({ ...settings, attack: draft.attack, defense: draft.defense, buyRules: draft.buyRules })
+    onSettings({ ...settings, attack: draft.attack, defense: draft.defense, buyRules: draft.buyRules, book: draft.book, picked: draft.picked })
     resume()
   }
 

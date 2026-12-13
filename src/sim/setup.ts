@@ -1,7 +1,7 @@
 // Taktikbuch: Ein Angriff besteht aus Weg und Aufgabe für jeden Spieler.
 // Die alten vier Taktiken sind fertige Vorlagen darin.
 
-import type { AttackTactic, Player, Role, Site } from './types'
+import type { AttackTactic, Level, Player, Role, Site, Target } from './types'
 
 /** Wo der Spieler wartet, bevor es losgeht */
 export type Weg = 'A_unten' | 'A_mitte' | 'B_unten' | 'B_mitte'
@@ -18,6 +18,9 @@ export interface AttackSetup {
   name: string
   /** Ohne Warten sofort auf den Platz (Rush) */
   sofort: boolean
+  /** Ziel und Tempo: Im Taktikbuch gehören sie zum Setup */
+  ziel?: Target
+  tempo?: Level
   /** Befehle nach Spieler-ID; wer fehlt, bekommt den Befehl seiner Rolle aus der Vorlage */
   orders: Record<string, Order>
 }
@@ -98,6 +101,8 @@ export function setupFromTactic(tactic: AttackTactic, target: Site, players: Pla
     id: `${tactic}_${target}`,
     name: tactic,
     sofort: tactic === 'rush',
+    ziel: tactic === 'default' ? 'offen' : target,
+    tempo: tactic === 'rush' ? 2 : 1,
     orders: Object.fromEntries(players.map((p) => [p.id, byRole[p.role]])),
   }
 }
@@ -133,4 +138,29 @@ export function fit(p: Player, a: Aufgabe): number {
   const all = (Object.keys(TASK_VALUE) as Aufgabe[]).map((k) => TASK_VALUE[k](p.attrs))
   const mean = all.reduce((s, v) => s + v, 0) / all.length
   return Math.max(-1.2, Math.min(1.2, (TASK_VALUE[a](p.attrs) - mean) / 2.5))
+}
+
+/** Das Taktikbuch zu Beginn: die alten Taktiken als fertige Einträge */
+export function starterBook(players: Player[]): AttackSetup[] {
+  const mk = (tactic: AttackTactic, target: Site, id: string, name: string): AttackSetup => ({ ...setupFromTactic(tactic, target, players), id, name })
+  return [
+    mk('rush', 'B', 'rush-b', 'Rush B'),
+    mk('default', 'B', 'default', 'Default'),
+    mk('split', 'A', 'split-a', 'Split A'),
+    mk('split', 'B', 'split-b', 'Split B'),
+    mk('fake', 'A', 'fake-a', 'Lärm B, rein A'),
+  ]
+}
+
+/** Kurzbeschreibung eines Setups, etwa „Ziel B · schnell · 2 Lurker“ */
+export function describe(s: AttackSetup): string {
+  const os = Object.values(s.orders)
+  const n = (a: Aufgabe) => os.filter((o) => o.aufgabe === a).length
+  const parts = [s.ziel && s.ziel !== 'offen' ? `Ziel ${s.ziel}` : 'Ziel offen']
+  if (s.sofort) parts.push('sofort rein')
+  else parts.push(['langsam', 'normal', 'schnell'][s.tempo ?? 1])
+  if (n('lurk')) parts.push(n('lurk') === 1 ? '1 Lurker' : `${n('lurk')} Lurker`)
+  if (n('laerm')) parts.push(`${n('laerm')} machen Lärm`)
+  if (n('linie')) parts.push(n('linie') === 1 ? '1 hält Linie' : `${n('linie')} halten Linie`)
+  return parts.join(' · ')
 }

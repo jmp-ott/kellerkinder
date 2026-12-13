@@ -1,15 +1,38 @@
 // Deine Taktik-Einstellungen: im Browser gespeichert.
 
 import { fixedPlanner } from '../sim/ai'
+import { classify, starterBook, type AttackSetup } from '../sim/setup'
+import { NORDWIND } from '../sim/teams'
 import type { Planner } from '../sim/match'
 import type { Einstudiert } from '../sim/practice'
 import type { AiStyle, AttackTactic, BuyRules, DefenseTactic, Sliders } from '../sim/types'
 
 export interface TacticSettings {
-  attack: { tactic: AttackTactic; sliders: Sliders }
+  /** Der Angriff, den das Team gerade spielt: der Hauptplan aus dem Taktikbuch */
+  attack: { tactic: AttackTactic; sliders: Sliders; setup?: AttackSetup }
   defense: { tactic: DefenseTactic; sliders: Sliders }
   buyRules: BuyRules
   einstudiert: Einstudiert
+  /** Alle Angriffe im Taktikbuch */
+  book: AttackSetup[]
+  /** Fürs Match ausgewählt, höchstens drei, der erste ist der Hauptplan */
+  picked: string[]
+}
+
+export const MAX_PICKED = 3
+
+/** Setzt den Angriff auf den Hauptplan aus dem Buch */
+export function applyMain(s: TacticSettings): TacticSettings {
+  const main = s.book.find((b) => b.id === s.picked[0]) ?? s.book[0]
+  if (!main) return s
+  return {
+    ...s,
+    attack: {
+      tactic: classify(main),
+      sliders: { ...s.attack.sliders, ziel: main.ziel ?? 'offen', tempo: main.tempo ?? 1 },
+      setup: main,
+    },
+  }
 }
 
 // Startwerte wie im Entwurf 3-Taktik
@@ -18,23 +41,34 @@ export const DEFAULT_SETTINGS: TacticSettings = {
   defense: { tactic: 'standard', sliders: { tempo: 1, ziel: 'offen', aggressivitaet: 1, granaten: 1 } },
   buyRules: { sparenUnter2000: true, forceNachPistole: true, awpNurVoll: false },
   einstudiert: { rush: 90, default: 75, split: 40, fake: 20, standard: 75, stack: 60 },
+  book: starterBook(NORDWIND.players),
+  picked: ['rush-b'],
 }
 
 const KEY = 'kellerkinder.taktik.v1'
 
+const START = applyMain(DEFAULT_SETTINGS)
+
 export function loadSettings(): TacticSettings {
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) return DEFAULT_SETTINGS
+    if (!raw) return START
     const s = JSON.parse(raw) as Partial<TacticSettings>
-    return {
+    const book = s.book?.length ? s.book : DEFAULT_SETTINGS.book
+    // Alte Spielstände ohne Taktikbuch: den passenden Eintrag als Hauptplan nehmen
+    const old =
+      s.attack && !s.book ? book.find((b) => classify(b) === s.attack!.tactic && (b.ziel === s.attack!.sliders?.ziel || b.ziel === 'offen')) : undefined
+    const picked = (s.picked ?? (old ? [old.id] : DEFAULT_SETTINGS.picked)).filter((id) => book.some((b) => b.id === id))
+    return applyMain({
+      book,
+      picked: picked.length ? picked : [book[0].id],
       attack: { ...DEFAULT_SETTINGS.attack, ...s.attack, sliders: { ...DEFAULT_SETTINGS.attack.sliders, ...s.attack?.sliders } },
       defense: { ...DEFAULT_SETTINGS.defense, ...s.defense, sliders: { ...DEFAULT_SETTINGS.defense.sliders, ...s.defense?.sliders } },
       buyRules: { ...DEFAULT_SETTINGS.buyRules, ...s.buyRules },
       einstudiert: { ...DEFAULT_SETTINGS.einstudiert, ...s.einstudiert },
-    }
+    })
   } catch {
-    return DEFAULT_SETTINGS
+    return START
   }
 }
 
@@ -50,6 +84,10 @@ export const plannerFor = (s: TacticSettings): Planner => fixedPlanner(s.attack,
 
 /** Kurzform für die Startseite, etwa „Rush auf B · Standard“ */
 export function summary(s: TacticSettings): string {
+  if (s.attack.setup) {
+    const def = s.defense.tactic === 'stack' ? `Stack ${s.defense.sliders.ziel === 'offen' ? '' : `auf ${s.defense.sliders.ziel}`}`.trim() : 'Standard'
+    return `${s.attack.setup.name} · ${def}`
+  }
   const name = { rush: 'Rush', default: 'Default', split: 'Split', fake: 'Fake' }[s.attack.tactic]
   const ziel = s.attack.sliders.ziel === 'offen' ? 'offen' : `auf ${s.attack.sliders.ziel}`
   const def = s.defense.tactic === 'stack' ? `Stack ${s.defense.sliders.ziel === 'offen' ? '' : `auf ${s.defense.sliders.ziel}`}`.trim() : 'Standard'
@@ -84,7 +122,9 @@ export function predictability(s: TacticSettings, h?: History): { value: number;
   let text: string
   if (h && past !== null && h.share >= 0.65)
     text = `${
-      h.favMatches === h.matches ? `In allen ${h.matches} ${h.matches < 5 ? 'bisherigen' : 'letzten'} Matches` : `In ${h.favMatches} der ${h.matches < 5 ? 'bisherigen' : 'letzten'} ${h.matches} Matches`
+      h.favMatches === h.matches
+        ? `In allen ${h.matches} ${h.matches < 5 ? 'bisherigen' : 'letzten'} Matches`
+        : `In ${h.favMatches} der ${h.matches < 5 ? 'bisherigen' : 'letzten'} ${h.matches} Matches`
     } habt ihr vor allem ${h.favourite} angegriffen. Die Gegner stellen sich darauf ein.`
   else if (h && past !== null) text = `In den letzten ${h.matches} Matches habt ihr A und B gemischt. Das macht euch schwer lesbar.`
   else if (fixed) text = `Jede Runde geht es auf ${s.attack.sliders.ziel}. Die Gegner merken das und stellen sich darauf ein.`

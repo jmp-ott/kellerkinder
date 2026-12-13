@@ -233,7 +233,13 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
 
   let target: Site = tPlan.sliders.ziel === 'offen' ? readTarget(iglRead) : tPlan.sliders.ziel
   // Jeder Angreifer bekommt Weg und Aufgabe: aus dem Taktikbuch oder aus der Vorlage seiner Rolle
-  const book = own ?? setupFromTactic(tactic, target, ts.map((a) => a.p))
+  const book =
+    own ??
+    setupFromTactic(
+      tactic,
+      target,
+      ts.map((a) => a.p),
+    )
   const byTemplate = templateOrders(tactic, target)
   for (const a of ts) a.order = book.orders[a.p.id] ?? byTemplate[a.p.role]
   const speedF = [0.85, 1, 1.15][tempo] * (tactic === 'rush' ? 1.12 : 1)
@@ -316,13 +322,19 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     if (!moving(a, t) && oPushes) {
       let hold = a.spot && a.side === 'CT' && a.spot === SPOTS[`${a.spot.site === 'mid' ? 'MID' : a.spot.site + '1'}x`] ? TUNING.holdForward : TUNING.hold
       if (a.side === 'CT' && t >= execTime) {
-        const util = avg(ts.filter((x) => x.alive), 'utility')
+        const util = avg(
+          ts.filter((x) => x.alive),
+          'utility',
+        )
         // Beim Rush bleibt keine Zeit für Granaten
         hold -= [0.4, 1, 1.5][tGran] * (util / 14) * TUNING.utility * (tactic === 'rush' ? 0.4 : 1)
       }
       if (a.side === 'CT') hold += (cGran - 1) * 0.25 * (avg(cts, 'utility') / 14)
       if (a.side === 'T' && planted) {
-        const util = avg(cts.filter((x) => x.alive), 'utility')
+        const util = avg(
+          cts.filter((x) => x.alive),
+          'utility',
+        )
         hold -= [0.4, 1, 1.5][cGran] * (util / 14) * TUNING.utility
       }
       s += Math.max(0, hold)
@@ -347,7 +359,9 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       // Zange: Kommen Angreifer aus zwei Richtungen auf den Platz, können die Verteidiger nicht beide halten
       if (!planted && dist(a.x, a.y, NODES[target].x, NODES[target].y) < SITE_RADIUS * 2.5) {
         const dirs = new Set(
-          ts.filter((x) => x.alive && x.order!.weg[0] === target && dist(x.x, x.y, NODES[target].x, NODES[target].y) < SITE_RADIUS * 3).map((x) => x.order!.weg.slice(2)),
+          ts
+            .filter((x) => x.alive && x.order!.weg[0] === target && dist(x.x, x.y, NODES[target].x, NODES[target].y) < SITE_RADIUS * 3)
+            .map((x) => x.order!.weg.slice(2)),
         )
         if (dirs.size === 2) s += TUNING.zange
       }
@@ -494,8 +508,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     }
 
     // Angreifer in der Nähe eines Platzes lösen die Rotation aus
-    for (const s of ['A', 'B'] as Site[])
-      if (!alerted.has(s) && ts.some((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < ALERT_RADIUS)) alert(s, t)
+    for (const s of ['A', 'B'] as Site[]) if (!alerted.has(s) && ts.some((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < ALERT_RADIUS)) alert(s, t)
 
     const tAlive = ts.filter((a) => a.alive)
     const cAlive = cts.filter((a) => a.alive)
@@ -545,9 +558,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         const ready = cAlive.every((c) => !c.way.length || dist(c.x, c.y, st.x, st.y) < 30)
         if (ready || t - plantedAt > 20) retakeGo = true
       }
-      if (retakeGo)
-        for (const c of cAlive)
-          if (!c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) routeTo(c, planted, { x: bomb.x, y: bomb.y })
+      if (retakeGo) for (const c of cAlive) if (!c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) routeTo(c, planted, { x: bomb.x, y: bomb.y })
     }
 
     if (winner === null) {
