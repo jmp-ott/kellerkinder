@@ -1,4 +1,10 @@
+import { useState } from 'react'
+import TestMatch from './ui/TestMatch'
+
 export default function App() {
+  const [screen, setScreen] = useState<'start' | 'test'>('start')
+  if (screen === 'test') return <TestMatch onBack={() => setScreen('start')} />
+
   return (
     <main
       className="mx-auto flex h-full max-w-[430px] flex-col px-4"
@@ -23,12 +29,12 @@ export default function App() {
       <div className="flex-1" />
 
       <button
-        disabled
-        className="bg-own font-cond h-12 w-full rounded-[10px] text-[20px] font-extrabold tracking-wide text-[#0A0A0B] uppercase disabled:opacity-40"
+        onClick={() => setScreen('test')}
+        className="bg-own font-cond h-12 w-full rounded-[10px] text-[20px] font-extrabold tracking-wide text-[#0A0A0B] uppercase"
       >
-        Match starten
+        Testmatch ansehen
       </button>
-      <p className="text-ink-3 mt-2 text-center text-[12px]">Das Match kommt im nächsten Schritt.</p>
+      <p className="text-ink-3 mt-2 text-center text-[12px]">Die Simulation als Text. Grafik kommt im nächsten Schritt.</p>
     </main>
   )
 }

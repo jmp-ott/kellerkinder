@@ -45,10 +45,12 @@ body {
 }
 
 /* Kleine Beschriftungen: fett, Großbuchstaben, Abstand */
+@layer components {
 .label {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.14em;
   color: var(--color-ink-3);
+}
 }

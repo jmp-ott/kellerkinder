@@ -1,0 +1,539 @@
+// Eine Runde: Bewegungen und Duelle in halben Sekunden.
+// Ergebnis ist ein Protokoll (Bilder und Ereignisse), das der Viewer nur abspielt.
+
+import { NODES, RETAKE_STAGE, ROUTES, SITE_RADIUS, SPOTS, dist, nearestNode, shortestPath, zoneName, type Spot } from './map'
+import type { Rng } from './rng'
+import type { AttackTactic, EndReason, Equip, Frame, Player, RoundEvent, Side, SidePlan, Site, Team } from './types'
+
+export const DT = 0.5
+export const ROUND_TIME = 100
+export const BOMB_TIME = 40
+const DEFUSE_TIME = 5
+const PLANT_TIME = 3
+const CONTACT = 70
+const BASE_SPEED = 15
+
+/** Stellschrauben der Balance an einem Ort */
+export const TUNING = {
+  /** Je größer, desto mehr Zufall in jedem Duell */
+  duelSpread: 3.2,
+  /** Wie stark die Spielerwerte ins Duell eingehen */
+  skillWeight: 0.15,
+  equip: { eco: 0, pistol: 0.8, force: 2.0, full: 3, awp: 3 } as Record<Equip, number>,
+  hold: 2.9,
+  holdForward: 2.9,
+  utility: 1.0,
+  coordination: 0.25,
+  entry: 0.3,
+  lurker: 0.35,
+  awpLong: 0.6,
+  trade: 0.8,
+  resolvePerTick: 0.55,
+  /** Wer im Rush rennt, trifft schlechter */
+  rushRun: 0.6,
+}
+
+export interface TeamInRound {
+  team: Team
+  plan: SidePlan
+  equip: Record<string, Equip>
+  /** Tagesform pro Spieler, etwa −2 bis +2 */
+  form: Record<string, number>
+  /** Wie gut die gewählte Taktik sitzt, 0 bis 100 */
+  einstudiert: number
+}
+
+export interface RoundSetup {
+  teams: [TeamInRound, TeamInRound]
+  tIdx: 0 | 1
+  rng: Rng
+}
+
+export interface RoundOutcome {
+  winner: 0 | 1
+  reason: EndReason
+  tTarget: Site
+  planted: Site | null
+  events: RoundEvent[]
+  frames: Frame[]
+  duration: number
+  survivors: string[]
+  kills: Record<string, number>
+}
+
+interface Point {
+  x: number
+  y: number
+  node?: string
+}
+
+interface Agent {
+  p: Player
+  team: 0 | 1
+  side: Side
+  hp: number
+  alive: boolean
+  equip: Equip
+  form: number
+  x: number
+  y: number
+  node: string
+  way: Point[]
+  speed: number
+  moving: boolean
+  lastMove: number
+  inContact: boolean
+  busyUntil: number
+  spot?: Spot
+  anchor: boolean
+  tradeVs?: { id: string; until: number }
+  jx: number
+  jy: number
+}
+
+/** Wo die Täuscher Druck machen: nah genug für Lärm, weit genug für keinen Kampf */
+const FAKE_POINT: Record<Site, { x: number; y: number; node: string }> = {
+  A: { x: 50, y: 158, node: 'TL' },
+  B: { x: 190, y: 300, node: 'MB' },
+}
+
+const other = (s: Site): Site => (s === 'A' ? 'B' : 'A')
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+export function simulateRound(setup: RoundSetup): RoundOutcome {
+  const { rng, tIdx } = setup
+  const cIdx = (1 - tIdx) as 0 | 1
+  const tSet = setup.teams[tIdx]
+  const cSet = setup.teams[cIdx]
+  const events: RoundEvent[] = []
+  const frames: Frame[] = []
+  const kills: Record<string, number> = {}
+
+  // ---------- Spieler aufstellen ----------
+  const agents: Agent[] = []
+  for (const idx of [0, 1] as const) {
+    const set = setup.teams[idx]
+    const side: Side = idx === tIdx ? 'T' : 'CT'
+    const start = NODES[side === 'T' ? 'TS' : 'CT']
+    set.team.players.forEach((p, i) => {
+      const jx = rng.range(-7, 7)
+      const jy = rng.range(-7, 7)
+      agents.push({
+        p,
+        team: idx,
+        side,
+        hp: 100,
+        alive: true,
+        equip: set.equip[p.id] ?? 'pistol',
+        form: set.form[p.id] ?? 0,
+        x: start.x + (i - 2) * 6 + jx * 0.4,
+        y: start.y + jy * 0.4,
+        node: start.id,
+        way: [],
+        speed: BASE_SPEED * rng.range(0.95, 1.05),
+        moving: false,
+        lastMove: -9,
+        inContact: false,
+        busyUntil: 0,
+        anchor: false,
+        jx,
+        jy,
+      })
+    })
+  }
+  const ts = agents.filter((a) => a.side === 'T')
+  const cts = agents.filter((a) => a.side === 'CT')
+  const byRole = (list: Agent[], role: string) => list.find((a) => a.p.role === role) ?? list[0]
+  const avg = (list: Agent[], key: keyof Player['attrs']) => list.reduce((s, a) => s + a.p.attrs[key], 0) / Math.max(1, list.length)
+
+  const routeTo = (a: Agent, to: string, final?: Point) => {
+    const path = shortestPath(nearestNode(a.x, a.y), to).slice(1)
+    a.way = path.map((n) => ({ x: NODES[n].x + a.jx, y: NODES[n].y + a.jy, node: n }))
+    if (final) a.way.push(final)
+  }
+  const followRoute = (a: Agent, nodes: string[]) => {
+    const from = nodes.indexOf(a.node)
+    a.way = nodes.slice(from + 1).map((n) => ({ x: NODES[n].x + a.jx, y: NODES[n].y + a.jy, node: n }))
+  }
+
+  // ---------- Verteidigung ----------
+  const cPlan = cSet.plan
+  const cAggr = cPlan.sliders.aggressivitaet
+  let stackSite: Site | null = null
+  let spotsByRole: Record<string, string>
+  if (cPlan.tactic === 'stack') {
+    stackSite = cPlan.sliders.ziel === 'offen' ? (rng.chance(0.5) ? 'A' : 'B') : cPlan.sliders.ziel
+    spotsByRole =
+      stackSite === 'A'
+        ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'MID', lurker: 'B1' }
+        : { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'MID', igl: 'A1' }
+  } else {
+    spotsByRole = { entry: 'A1', igl: 'A2', awp: 'MID', support: 'B1', lurker: 'B2' }
+  }
+  for (const a of cts) {
+    let key = spotsByRole[a.p.role] ?? 'MID'
+    if (cAggr === 2 && (key === 'A1' || key === 'B1' || key === 'MID')) key = `${key}x`
+    const spot = SPOTS[key]
+    a.spot = spot
+    routeTo(a, spot.node, { x: spot.x + a.jx * 0.5, y: spot.y + a.jy * 0.5 })
+  }
+  // Der erste Spieler auf jedem Platz bleibt auch bei Rotationen stehen
+  for (const s of ['A', 'B'] as Site[]) {
+    const first = cts.find((a) => a.spot?.site === s)
+    if (first) first.anchor = true
+  }
+  if (stackSite) events.push({ t: 12, type: 'stack', team: cIdx, site: stackSite, count: 3 })
+
+  // ---------- Angriff ----------
+  const tPlan = tSet.plan
+  const tactic: AttackTactic = (['rush', 'default', 'split', 'fake'] as const).includes(tPlan.tactic as AttackTactic)
+    ? (tPlan.tactic as AttackTactic)
+    : 'default'
+  const tempo = tPlan.sliders.tempo
+  const igl = byRole(ts, 'igl')
+  const iglRead = 0.35 + igl.p.attrs.spielverstaendnis / 40
+
+  const ctNear = (s: Site) => cts.filter((a) => a.alive && a.spot?.site === s).length
+  const readTarget = (q: number): Site => {
+    const nA = ctNear('A')
+    const nB = ctNear('B')
+    if (nA !== nB && rng.chance(q)) return nA < nB ? 'A' : 'B'
+    return rng.chance(0.5) ? 'A' : 'B'
+  }
+
+  let target: Site = tPlan.sliders.ziel === 'offen' ? readTarget(iglRead) : tPlan.sliders.ziel
+  const speedF = [0.85, 1, 1.15][tempo] * (tactic === 'rush' ? 1.12 : 1)
+  for (const a of ts) a.speed *= speedF
+  const execBase = { rush: 0, split: 16, fake: 24, default: 32 }[tactic]
+  const execTime = execBase * [1.5, 1, 0.6][tempo]
+  // Schlecht einstudiert: Die Spieler kommen nicht gleichzeitig an
+  const stagger = (100 - tSet.einstudiert) / 100
+  const delays = new Map<Agent, number>(ts.map((a) => [a, rng.range(0, stagger * 5)]))
+
+  const stage = (a: Agent, route: string) => {
+    const r = ROUTES[route]
+    followRoute(a, r.path.slice(0, r.path.indexOf(r.stage) + 1))
+  }
+  const fakeSite = other(target)
+  let fakeActive = false
+  const groupMain = new Set<Agent>()
+  if (tactic === 'rush') {
+    ts.forEach((a) => groupMain.add(a))
+  } else if (tactic === 'split') {
+    for (const a of ts) {
+      if (a.p.role === 'awp' || a.p.role === 'lurker') stage(a, `${target}_mitte`)
+      else stage(a, `${target}_unten`)
+      groupMain.add(a)
+    }
+  } else if (tactic === 'fake') {
+    for (const a of ts) {
+      if (a.p.role === 'support' || a.p.role === 'lurker') stage(a, `${fakeSite}_unten`)
+      else {
+        stage(a, `${target}_unten`)
+        groupMain.add(a)
+      }
+    }
+  } else {
+    for (const a of ts) {
+      if (a.p.role === 'entry' || a.p.role === 'support') stage(a, 'B_unten')
+      else if (a.p.role === 'lurker') stage(a, 'A_unten')
+      else stage(a, 'B_mitte')
+    }
+  }
+
+  const sitePoint = (s: Site, a: Agent): Point => ({ x: NODES[s].x + a.jx * 1.4, y: NODES[s].y + a.jy * 1.4 })
+  const goSite = (a: Agent, s: Site) => routeTo(a, s, sitePoint(s, a))
+
+  // Zeitplan der Runde
+  type Job = { t: number; run: () => void }
+  const jobs: Job[] = []
+  const at = (t: number, run: () => void) => jobs.push({ t, run })
+
+  if (tactic === 'rush') {
+    for (const a of ts) at(delays.get(a)! * 0.4 + (a.p.role === 'entry' ? 0 : 0.5), () => followRoute(a, ROUTES[`${target}_unten`].path))
+    at(2, () => events.push({ t: 2, type: 'execute', team: tIdx, tactic, site: target }))
+  } else {
+    if (tactic === 'fake') {
+      at(execTime - 7, () => {
+        events.push({ t: execTime - 7, type: 'fake', team: tIdx, site: fakeSite })
+        fakeActive = true
+        // Die Täuscher machen Lärm vor dem Platz, ohne hineinzulaufen
+        const f = FAKE_POINT[fakeSite]
+        for (const a of ts) if (a.alive && !groupMain.has(a)) routeTo(a, f.node, { x: f.x + a.jx, y: f.y + a.jy })
+      })
+    }
+    at(execTime, () => {
+      if (tactic === 'default' && tPlan.sliders.ziel === 'offen') target = readTarget(0.5 + igl.p.attrs.spielverstaendnis / 40)
+      events.push({ t: execTime, type: 'execute', team: tIdx, tactic, site: target })
+      for (const a of ts) {
+        if (!a.alive) continue
+        const late = tactic === 'fake' && !groupMain.has(a) ? 5 : a.p.role === 'lurker' && tactic === 'default' ? 6 : 0
+        at(execTime + delays.get(a)! + late, () => a.alive && !planted && goSite(a, target))
+      }
+    })
+  }
+
+  // ---------- Hilfen für Duelle ----------
+  const tGran = tPlan.sliders.granaten
+  const cGran = cPlan.sliders.granaten
+  const tAggr = tPlan.sliders.aggressivitaet
+  const coord = (set: TeamInRound, team: Agent[], scale: number) => {
+    const lead = team.find((a) => a.p.role === 'igl' && a.alive)
+    const f = lead ? lead.p.attrs.fuehrung : 8
+    return ((set.einstudiert - 50) / 50) * TUNING.coordination * scale * (0.6 + (0.4 * f) / 20)
+  }
+  const firstDuel = [true, true]
+  /** Wer in den letzten anderthalb Sekunden gelaufen ist, gilt im Duell als der Laufende */
+  const moving = (a: Agent, t: number) => t - a.lastMove <= 1.5
+
+  const skill = (a: Agent, o: Agent, t: number, d: number): number => {
+    const at_ = a.p.attrs
+    let s = TUNING.skillWeight * (0.45 * at_.aim + 0.35 * at_.reaktion + 0.2 * at_.positionierung + a.form)
+    s += TUNING.equip[a.equip]
+    s -= ((100 - a.hp) / 100) * 1.5
+    if (t < a.busyUntil) s -= 0.8
+    // Wer steht und wartet, hat den Vorteil gegen den, der läuft
+    // Wer angreift, muss um die Ecke: vor dem Legen die Angreifer, danach die Verteidiger
+    const oPushes = moving(o, t) || (planted ? o.side === 'CT' : o.side === 'T')
+    if (!moving(a, t) && oPushes) {
+      let hold = a.spot && a.side === 'CT' && a.spot === SPOTS[`${a.spot.site === 'mid' ? 'MID' : a.spot.site + '1'}x`] ? TUNING.holdForward : TUNING.hold
+      if (a.side === 'CT' && t >= execTime) {
+        const util = avg(ts.filter((x) => x.alive), 'utility')
+        // Beim Rush bleibt keine Zeit für Granaten
+        hold -= [0.4, 1, 1.5][tGran] * (util / 14) * TUNING.utility * (tactic === 'rush' ? 0.4 : 1)
+      }
+      if (a.side === 'CT') hold += (cGran - 1) * 0.25 * (avg(cts, 'utility') / 14)
+      if (a.side === 'T' && planted) {
+        const util = avg(cts.filter((x) => x.alive), 'utility')
+        hold -= [0.4, 1, 1.5][cGran] * (util / 14) * TUNING.utility
+      }
+      s += Math.max(0, hold)
+    }
+    if (a.side === 'T') {
+      if (t >= execTime) s += coord(tSet, ts, 1)
+      if (moving(a, t)) s += (tAggr - 1) * 0.15 - (tactic === 'rush' ? TUNING.rushRun : 0)
+    } else {
+      s += coord(cSet, cts, 0.8)
+    }
+    if (a.p.role === 'entry' && firstDuel[a.team] && a.side === 'T') s += TUNING.entry
+    if (a.p.role === 'lurker' && o.side === 'CT' && moving(o, t)) s += TUNING.lurker
+    if (a.equip === 'awp') s += d > 45 && !moving(a, t) ? TUNING.awpLong : -0.4
+    if (a.tradeVs && a.tradeVs.id === o.p.id && t < a.tradeVs.until) s += TUNING.trade + (at_.teamplay - 10) / 16
+    const mates = agents.filter((x) => x.alive && x.team === a.team).length
+    const foes = agents.filter((x) => x.alive && x.team !== a.team).length
+    if (mates === 1 && foes >= 2) s += (at_.nerven - 10) / 8
+    return s
+  }
+
+  // ---------- Rotation der Verteidiger ----------
+  const alerted = new Set<Site>()
+  const alert = (s: Site, t: number) => {
+    if (alerted.has(s) || planted) return
+    alerted.add(s)
+    const komm = avg(cts, 'kommunikation')
+    const sv = avg(cts, 'spielverstaendnis')
+    const delay = 2.5 + (20 - komm) / 5 + rng.range(0, 2)
+    at(t + delay, () => {
+      if (planted) return
+      let seen = ts.filter((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 120).length
+      if (seen === 0) return
+      // Eine gute Täuschung mit viel Granaten klingt wie der ganze Angriff
+      if (fakeActive && s === fakeSite) {
+        const sell = 0.15 + avg(ts, 'utility') / 40 + [-0.1, 0, 0.1][tGran] + (tSet.einstudiert - 50) / 200 - (sv - 10) / 40
+        if (rng.chance(clamp(sell, 0.1, 0.85))) seen = 3
+      }
+      let count = 0
+      for (const c of cts) {
+        if (!c.alive || c.inContact || c.spot?.site === s) continue
+        const isMid = c.spot?.site === 'mid'
+        let go: boolean
+        if (seen >= 3) go = isMid || !c.anchor
+        else go = (isMid && seen >= 2) || (!c.anchor && rng.chance(clamp(0.6 - sv / 40, 0.1, 0.6)))
+        if (!go) continue
+        c.spot = { ...SPOTS[`${s}1`], site: s }
+        goSite(c, s)
+        count++
+      }
+      if (count) events.push({ t: t + delay, type: 'rotate', team: cIdx, site: s, count })
+    })
+  }
+
+  // ---------- Ablauf ----------
+  let t = 0
+  let planted: Site | null = null
+  let bomb: Point | null = null
+  let plantProgress = 0
+  let defuseProgress = 0
+  let plantedAt = 0
+  let retakeGo = false
+  let winner: 0 | 1 | null = null
+  let reason: EndReason = 'zeit'
+
+  const record = () => {
+    frames.push({
+      t,
+      p: agents.map((a) => [Math.round(a.x), Math.round(a.y), a.alive ? Math.max(1, Math.round(a.hp)) : 0]),
+      ...(bomb ? { bomb: [Math.round(bomb.x), Math.round(bomb.y)] as [number, number] } : {}),
+    })
+  }
+  record()
+
+  const kill = (w: Agent, l: Agent) => {
+    l.alive = false
+    l.hp = 0
+    const trade = !!(w.tradeVs && w.tradeVs.id === l.p.id && t < w.tradeVs.until)
+    events.push({ t, type: 'kill', killer: w.p.id, victim: l.p.id, weapon: w.equip, trade, zone: zoneName(l.x, l.y) })
+    kills[w.p.id] = (kills[w.p.id] ?? 0) + 1
+    firstDuel[w.team] = false
+    firstDuel[l.team] = false
+    for (const m of agents) if (m.alive && m.team === l.team && dist(m.x, m.y, l.x, l.y) < 95) m.tradeVs = { id: w.p.id, until: t + 3 }
+    w.busyUntil = t + 0.8
+    if (rng.chance(0.6)) w.hp = Math.max(1, w.hp - rng.int(8, 75))
+  }
+
+  while (winner === null) {
+    t = Math.round((t + DT) * 10) / 10
+
+    jobs.sort((a, b) => a.t - b.t)
+    while (jobs.length && jobs[0].t <= t) jobs.shift()!.run()
+
+    // Kontakte finden
+    const alive = agents.filter((a) => a.alive)
+    for (const a of alive) a.inContact = false
+    const pairs: [Agent, Agent, number][] = []
+    for (const a of alive)
+      for (const b of alive)
+        if (a.side === 'T' && b.side === 'CT') {
+          const d = dist(a.x, a.y, b.x, b.y)
+          if (d < CONTACT) {
+            pairs.push([a, b, d])
+            a.inContact = true
+            b.inContact = true
+          }
+        }
+    pairs.sort((p, q) => p[2] - q[2])
+    const used = new Set<Agent>()
+    for (const [a, b, d] of pairs) {
+      if (used.has(a) || used.has(b) || !a.alive || !b.alive) continue
+      used.add(a)
+      used.add(b)
+      if (!rng.chance(TUNING.resolvePerTick)) continue
+      const diff = skill(a, b, t, d) - skill(b, a, t, d)
+      const pA = 1 / (1 + Math.exp(-diff / TUNING.duelSpread))
+      if (rng.chance(pA)) kill(a, b)
+      else kill(b, a)
+      if (a.side === 'T' && !alerted.has('A') && dist(a.x, a.y, NODES.A.x, NODES.A.y) < 110) alert('A', t)
+      if (a.side === 'T' && !alerted.has('B') && dist(a.x, a.y, NODES.B.x, NODES.B.y) < 110) alert('B', t)
+    }
+
+    // Bewegen
+    for (const a of agents) {
+      a.moving = false
+      if (!a.alive || a.inContact || t < a.busyUntil || !a.way.length) continue
+      // Die Verteidiger sind schneller auf ihren Plätzen als die Angreifer am Platz
+      let step = a.speed * DT * (a.side === 'CT' && t < 14 ? 1.6 : 1)
+      while (step > 0 && a.way.length) {
+        const w = a.way[0]
+        const d = dist(a.x, a.y, w.x, w.y)
+        if (d <= step) {
+          a.x = w.x
+          a.y = w.y
+          if (w.node) a.node = w.node
+          a.way.shift()
+          step -= d
+        } else {
+          a.x += ((w.x - a.x) / d) * step
+          a.y += ((w.y - a.y) / d) * step
+          step = 0
+        }
+        a.moving = true
+        a.lastMove = t
+      }
+    }
+
+    // Angreifer in der Nähe eines Platzes lösen die Rotation aus
+    for (const s of ['A', 'B'] as Site[])
+      if (!alerted.has(s) && ts.some((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 95)) alert(s, t)
+
+    const tAlive = ts.filter((a) => a.alive)
+    const cAlive = cts.filter((a) => a.alive)
+
+    // Bombe legen
+    if (!planted) {
+      const site = target
+      const n = NODES[site]
+      const planter = tAlive.find((a) => dist(a.x, a.y, n.x, n.y) < SITE_RADIUS && !a.inContact)
+      const guarded = cAlive.some((c) => dist(c.x, c.y, n.x, n.y) < 75)
+      if (planter && !guarded) {
+        plantProgress += DT
+        if (plantProgress >= PLANT_TIME) {
+          planted = site
+          plantedAt = t
+          bomb = { x: planter.x, y: planter.y }
+          events.push({ t, type: 'plant', player: planter.p.id, site })
+          // Verteidiger sammeln sich und holen den Platz gemeinsam zurück, Angreifer sichern ihn
+          const st = NODES[RETAKE_STAGE[site]]
+          for (const c of cAlive) {
+            const near = dist(c.x, c.y, n.x, n.y) < 110
+            if (near) c.way = []
+            else routeTo(c, st.id, { x: st.x + c.jx, y: st.y + c.jy })
+          }
+          retakeGo = false
+          for (const a of tAlive)
+            if (a !== planter) {
+              a.way = []
+              goSite(a, site)
+            }
+        }
+      } else plantProgress = Math.max(0, plantProgress - DT)
+    } else if (bomb) {
+      const defuser = cAlive.find((c) => dist(c.x, c.y, bomb!.x, bomb!.y) < 24 && !c.inContact)
+      const contested = tAlive.some((a) => dist(a.x, a.y, bomb!.x, bomb!.y) < 75)
+      if (defuser && !contested) {
+        defuseProgress += DT
+        if (defuseProgress >= DEFUSE_TIME) {
+          events.push({ t, type: 'defuse', player: defuser.p.id })
+          winner = cIdx
+          reason = 'entschaerft'
+        }
+      } else defuseProgress = 0
+      // Losgehen, wenn alle da sind oder die Zeit knapp wird
+      if (!retakeGo) {
+        const st = NODES[RETAKE_STAGE[planted]]
+        const ready = cAlive.every((c) => !c.way.length || dist(c.x, c.y, st.x, st.y) < 30)
+        if (ready || t - plantedAt > 20) retakeGo = true
+      }
+      if (retakeGo) for (const c of cAlive) if (!c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) c.way = [{ x: bomb.x + c.jx, y: bomb.y + c.jy }, { x: bomb.x, y: bomb.y }]
+    }
+
+    if (winner === null) {
+      if (!cAlive.length) {
+        winner = tIdx
+        reason = 'eliminiert'
+      } else if (!tAlive.length && !planted) {
+        winner = cIdx
+        reason = 'eliminiert'
+      } else if (planted && t - plantedAt >= BOMB_TIME) {
+        events.push({ t, type: 'explode' })
+        winner = tIdx
+        reason = 'explodiert'
+      } else if (!planted && t >= ROUND_TIME) {
+        winner = cIdx
+        reason = 'zeit'
+      }
+    }
+    record()
+  }
+
+  return {
+    winner,
+    reason,
+    tTarget: target,
+    planted,
+    events: events.sort((a, b) => a.t - b.t),
+    frames,
+    duration: t,
+    survivors: agents.filter((a) => a.alive).map((a) => a.p.id),
+    kills,
+  }
+}
