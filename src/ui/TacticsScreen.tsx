@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { TACTIC_NAME } from '../sim/texts'
 import type { AttackTactic, DefenseTactic, Level, Sliders, Target, Team } from '../sim/types'
-import { analystNote, predictability, type TacticSettings } from '../state/tactics'
+import { analystNote, predictability, type History, type TacticSettings } from '../state/tactics'
 
 const ATTACK: { id: AttackTactic; text: string }[] = [
   { id: 'rush', text: 'Alle schnell auf einen Bombenplatz' },
@@ -23,13 +23,16 @@ interface Props {
   opponent: Team
   /** Kompakte Form zur Halbzeit: ohne Map-Wahl und Analyst */
   halftime?: boolean
+  history?: History
+  /** Was der Gegner über eure Angriffe weiß */
+  memory?: { A: number; B: number }
 }
 
-export default function TacticsScreen({ settings, onChange, opponent, halftime }: Props) {
+export default function TacticsScreen({ settings, onChange, opponent, halftime, history, memory }: Props) {
   const [side, setSide] = useState<'attack' | 'defense'>('attack')
   const plan = settings[side]
   const setSliders = (patch: Partial<Sliders>) => onChange({ ...settings, [side]: { ...plan, sliders: { ...plan.sliders, ...patch } } })
-  const pred = predictability(settings)
+  const pred = predictability(settings, history)
 
   return (
     <div className="flex flex-col">
@@ -156,7 +159,7 @@ export default function TacticsScreen({ settings, onChange, opponent, halftime }
 
       {!halftime && (
         <Analyst>
-          <p className="text-[15px] leading-snug">{analystNote(opponent.style)}</p>
+          <p className="text-[15px] leading-snug">{analystNote(opponent.style, opponent.name.split(' ')[0], memory)}</p>
         </Analyst>
       )}
     </div>

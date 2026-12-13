@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ATTR_NAME, bestPlayer, coachQuote, findings, keyRounds, type Finding, type Training } from '../sim/debrief'
 import { HALF, type Match } from '../sim/match'
 import { GROWTH } from '../sim/progress'
+import { POINTS } from '../sim/season'
 import { TACTIC_NAME } from '../sim/texts'
 import type { Team } from '../sim/types'
 import type { TacticSettings } from '../state/tactics'
@@ -12,7 +13,6 @@ interface Props {
   teams: [Team, Team]
   settings: TacticSettings
   onTrain: (t: Training) => void
-  onAgain: () => void
   onExit: () => void
 }
 
@@ -32,7 +32,7 @@ function trainingText(t: Training, team: Team, s: TacticSettings): string {
   return 'Kaufregeln: unter 2.000 $ sparen, kein Force-Buy nach der Pistolenrunde'
 }
 
-export default function DebriefScreen({ match, teams, settings, onTrain, onAgain, onExit }: Props) {
+export default function DebriefScreen({ match, teams, settings, onTrain, onExit }: Props) {
   const keys = useMemo(() => keyRounds(match.rounds, teams, match.score), [match, teams])
   const learn = useMemo(() => findings(match.rounds, teams), [match, teams])
   const quote = useMemo(() => coachQuote(match.rounds, teams), [match, teams])
@@ -43,7 +43,7 @@ export default function DebriefScreen({ match, teams, settings, onTrain, onAgain
   const w = match.winner
   const title = w === 0 ? 'Sieg' : w === 1 ? 'Niederlage' : 'Unentschieden'
   const color = w === 0 ? 'var(--color-good)' : w === 1 ? 'var(--color-bad)' : 'var(--color-warn)'
-  const points = w === 0 ? 3 : w === null ? 1 : 0
+  const points = w === 0 ? POINTS.win : w === null ? POINTS.draw : POINTS.loss
   const marked = new Set(keys.map((k) => k.round.number))
 
   return (
@@ -162,9 +162,6 @@ export default function DebriefScreen({ match, teams, settings, onTrain, onAgain
         )}
         <button onClick={onExit} className="border-line-strong h-12 rounded-[10px] border text-[16px] font-semibold">
           Weiter
-        </button>
-        <button onClick={onAgain} className="text-ink-3 h-10 text-[13px]">
-          Rückspiel
         </button>
       </div>
     </main>

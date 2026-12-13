@@ -56,11 +56,20 @@ export function summary(s: TacticSettings): string {
   return `${name} ${ziel} · ${def}`
 }
 
+/** Was über eure letzten Matches bekannt ist, aus der Saison */
+export interface History {
+  matches: number
+  favourite: 'A' | 'B'
+  favMatches: number
+  /** Anteil der Angriffe auf den Lieblingsplatz, 0,5 bis 1 */
+  share: number
+}
+
 /**
  * Wie leicht ihr auszurechnen seid, 0 bis 100.
- * Bis zur Mini-Saison nur aus den Einstellungen geschätzt, danach aus euren gespielten Matches.
+ * Aus den Einstellungen und, sobald es sie gibt, aus euren letzten Matches.
  */
-export function predictability(s: TacticSettings): { value: number; level: 'Niedrig' | 'Mittel' | 'Hoch'; text: string } {
+export function predictability(s: TacticSettings, h?: History): { value: number; level: 'Niedrig' | 'Mittel' | 'Hoch'; text: string } {
   let v = 25
   const fixed = s.attack.sliders.ziel !== 'offen'
   if (fixed) v += 35
@@ -68,24 +77,41 @@ export function predictability(s: TacticSettings): { value: number; level: 'Nied
   if (s.attack.tactic === 'default') v -= 10
   if (s.attack.tactic === 'fake') v -= 5
   if (s.defense.tactic === 'stack' && s.defense.sliders.ziel !== 'offen') v += 10
+  const past = h && h.matches >= 2 ? Math.round(((h.share - 0.5) / 0.5) * 100) : null
+  if (past !== null) v = Math.round(0.5 * v + 0.5 * past)
   v = Math.max(5, Math.min(95, v))
   const level = v >= 60 ? 'Hoch' : v >= 35 ? 'Mittel' : 'Niedrig'
-  const text = fixed
-    ? `Jede Runde geht es auf ${s.attack.sliders.ziel}. Die Gegner merken das und stellen sich darauf ein.`
-    : 'Mit „Offen“ entscheidet mrtz in jeder Runde neu. Das ist schwer auszurechnen.'
+  let text: string
+  if (h && past !== null && h.share >= 0.65)
+    text = `${
+      h.favMatches === h.matches ? `In allen ${h.matches} ${h.matches < 5 ? 'bisherigen' : 'letzten'} Matches` : `In ${h.favMatches} der ${h.matches < 5 ? 'bisherigen' : 'letzten'} ${h.matches} Matches`
+    } habt ihr vor allem ${h.favourite} angegriffen. Die Gegner stellen sich darauf ein.`
+  else if (h && past !== null) text = `In den letzten ${h.matches} Matches habt ihr A und B gemischt. Das macht euch schwer lesbar.`
+  else if (fixed) text = `Jede Runde geht es auf ${s.attack.sliders.ziel}. Die Gegner merken das und stellen sich darauf ein.`
+  else text = 'Mit „Offen“ entscheidet mrtz in jeder Runde neu. Das ist schwer auszurechnen.'
   return { value: v, level, text }
 }
 
+const STYLE_TEXT: Record<AiStyle, string> = {
+  kraken: 'Kraken stellt gern drei Spieler auf einen Platz und merkt sich schnell, wohin ihr geht. Ein Wechsel des Ziels kann sie auseinanderziehen.',
+  rotfuchs: 'Rotfuchs rusht oft und schnell. Wer ihren Lieblingsplatz stapelt, fängt sie ab.',
+  ostwall: 'Ostwall spielt langsam und verteidigt ausgewogen. Wer sie unter Zeitdruck setzt, erwischt sie oft beim Rotieren.',
+}
+
+/** Was der Gegner über eure Angriffe weiß, als Satz */
+export function knowledgeText(name: string, memory?: { A: number; B: number }): string | null {
+  if (!memory) return null
+  const total = memory.A + memory.B
+  if (total < 2) return null
+  const fav = memory.A >= memory.B ? 'A' : 'B'
+  const share = Math.max(memory.A, memory.B) / total
+  if (share < 0.6) return `${name} hat gesehen, dass ihr A und B mischt.`
+  return `${name} hat gesehen, dass ihr meistens auf ${fav} geht, und wird dort stapeln.`
+}
+
 /** Ein Satz des Analysten über den Gegner */
-export function analystNote(style: AiStyle | undefined): string {
-  switch (style) {
-    case 'kraken':
-      return 'Kraken stellt gern drei Spieler auf einen Platz und merkt sich schnell, wohin ihr geht. Ein Fake kann sie auseinanderziehen.'
-    case 'rotfuchs':
-      return 'Rotfuchs rusht oft und schnell. Wer ihren Lieblingsplatz stapelt, fängt sie ab.'
-    case 'ostwall':
-      return 'Ostwall spielt langsam und verteidigt ausgewogen. Wer sie unter Zeitdruck setzt, erwischt sie oft beim Rotieren.'
-    default:
-      return 'Über diesen Gegner wissen wir noch wenig.'
-  }
+export function analystNote(style: AiStyle | undefined, name?: string, memory?: { A: number; B: number }): string {
+  const base = style ? STYLE_TEXT[style] : 'Über diesen Gegner wissen wir noch wenig.'
+  const know = name ? knowledgeText(name, memory) : null
+  return know ? `${base} ${know}` : base
 }

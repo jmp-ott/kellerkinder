@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { aiEinstudiert, aiPlanner } from '../sim/ai'
+import { aiEinstudiert, aiPlanner, type OpponentMemory } from '../sim/ai'
 import { DEFAULT_RULES, HALF, Match, TIMEOUTS } from '../sim/match'
 import { analyzeTimeout, type Situation, type TimeoutOption } from '../sim/timeout'
 import { practiceFromMatch } from '../sim/practice'
@@ -21,11 +21,11 @@ const BANNER_MS: Record<Speed, number> = { 1: 2000, 2: 1400, 5: 700 }
 
 type Phase = 'live' | 'banner' | 'result'
 
-function newMatch(own: Team, opp: Team, s: TacticSettings) {
+function newMatch(own: Team, opp: Team, s: TacticSettings, seed: number, memory?: OpponentMemory) {
   return new Match({
-    seed: Math.floor(Math.random() * 1_000_000),
+    seed,
     teams: [own, opp],
-    planners: [plannerFor(s), aiPlanner(opp.style!)],
+    planners: [plannerFor(s), aiPlanner(opp.style!, memory)],
     buyRules: [s.buyRules, DEFAULT_RULES],
     einstudiert: [s.einstudiert, aiEinstudiert(opp.style!)],
     autoTimeout: [false, true],
@@ -35,6 +35,10 @@ function newMatch(own: Team, opp: Team, s: TacticSettings) {
 interface Props {
   own: Team
   opponent: Team
+  /** Fester Zufallswert des Spieltags */
+  seed: number
+  /** Was der Gegner über eure Angriffe weiß */
+  memory?: OpponentMemory
   settings: TacticSettings
   onSettings: (s: TacticSettings) => void
   /** Nach dem Match: Spielpraxis für das eigene Team */
@@ -46,17 +50,15 @@ interface Props {
 const money = (n: number) => `$ ${n.toLocaleString('de-DE')}`
 
 export default function MatchScreen(props: Props) {
-  // Für ein Rückspiel wird der Bildschirm frisch aufgebaut
-  const [n, setN] = useState(0)
-  return <MatchView key={n} {...props} onAgain={() => setN(n + 1)} />
+  return <MatchView {...props} />
 }
 
-function MatchView({ own, opponent, settings, onSettings, onPlayed, onTrain, onExit, onAgain }: Props & { onAgain: () => void }) {
+function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed, onTrain, onExit }: Props) {
   const teams: [Team, Team] = useMemo(() => [own, opponent], [own, opponent])
   const ids = useMemo(() => [...teams[0].players, ...teams[1].players].map((p) => p.id), [teams])
   const letters = useMemo(() => [...teams[0].players, ...teams[1].players].map((p) => p.nick[0].toUpperCase()), [teams])
 
-  const [match] = useState(() => newMatch(own, opponent, settings))
+  const [match] = useState(() => newMatch(own, opponent, settings, seed, memory))
   // Halbzeit: das Match wartet, bis du weiterdrückst
   const [halftime, setHalftime] = useState<'off' | 'wait' | 'edit'>('off')
   const [draft, setDraft] = useState(settings)
@@ -183,7 +185,7 @@ function MatchView({ own, opponent, settings, onSettings, onPlayed, onTrain, onE
     onPlayed(match)
   }, [phase, match, settings, onSettings, onPlayed])
 
-  if (phase === 'result') return <DebriefScreen match={match} teams={teams} settings={settings} onTrain={onTrain} onAgain={onAgain} onExit={onExit} />
+  if (phase === 'result') return <DebriefScreen match={match} teams={teams} settings={settings} onTrain={onTrain} onExit={onExit} />
   // Als Ebene über dem Match, damit die Map erhalten bleibt
   const editor = halftime === 'edit' && (
       <div

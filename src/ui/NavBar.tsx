@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 
-export type Tab = 'start' | 'taktik'
+export type Tab = 'start' | 'taktik' | 'liga'
 
 const ICONS: Record<Tab, (c: string) => ReactElement> = {
   start: (c) => (
@@ -14,9 +14,14 @@ const ICONS: Record<Tab, (c: string) => ReactElement> = {
       <path d="M7 15l3.5-4 3 2.5L17 9" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
+  liga: (c) => (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 20V11M10 20V6M15 20V9M20 20V4" stroke={c} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  ),
 }
 
-const LABEL: Record<Tab, string> = { start: 'Start', taktik: 'Taktik' }
+const LABEL: Record<Tab, string> = { start: 'Start', taktik: 'Taktik', liga: 'Liga' }
 
 export default function NavBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   return (
@@ -24,8 +29,8 @@ export default function NavBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => vo
       className="border-line fixed inset-x-0 bottom-0 z-10 border-t bg-[#0A0A0B]/95 backdrop-blur"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <div className="mx-auto grid max-w-[430px] grid-cols-2">
-        {(['start', 'taktik'] as Tab[]).map((t) => {
+      <div className="mx-auto grid max-w-[430px] grid-cols-3">
+        {(['start', 'taktik', 'liga'] as Tab[]).map((t) => {
           const c = t === tab ? '#FF6B1A' : '#9A9AA2'
           return (
             <button key={t} onClick={() => onTab(t)} className="flex h-[60px] flex-col items-center justify-center gap-1">

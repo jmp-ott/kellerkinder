@@ -2,19 +2,29 @@ import { useCallback, useMemo, useState } from 'react'
 import type { Training } from './sim/debrief'
 import type { Match } from './sim/match'
 import { GROWTH, addPractice, addTraining, withProgress, type Progress } from './sim/progress'
-import { KRAKEN, NORDWIND } from './sim/teams'
+import { finished, fixtures, matchSeed, memoryFor, recentTargets, recordDay, teamById, type Season } from './sim/season'
+import { NORDWIND } from './sim/teams'
+import type { Team } from './sim/types'
+import type { OpponentMemory } from './sim/ai'
 import { loadProgress, saveProgress } from './state/progress'
-import { loadSettings, saveSettings, summary, type TacticSettings } from './state/tactics'
+import { loadSeason, resetAll, saveSeason } from './state/save'
+import { loadSettings, saveSettings, type TacticSettings } from './state/tactics'
+import Home from './ui/Home'
+import League from './ui/League'
 import MatchScreen from './ui/MatchScreen'
 import NavBar, { type Tab } from './ui/NavBar'
+import OpponentReport from './ui/OpponentReport'
+import SeasonEnd from './ui/SeasonEnd'
 import TacticsScreen from './ui/TacticsScreen'
 import TestMatch from './ui/TestMatch'
-
-const OPPONENT = KRAKEN
 
 export default function App() {
   const [screen, setScreen] = useState<'tabs' | 'test' | 'match'>('tabs')
   const [tab, setTab] = useState<Tab>('start')
+  const [report, setReport] = useState(false)
+  // Gegner, Zufallswert und Gedächtnis, festgehalten beim Anpfiff
+  const [live, setLive] = useState<{ opponent: Team; seed: number; memory?: OpponentMemory } | null>(null)
+
   const [settings, setSettingsState] = useState<TacticSettings>(loadSettings)
   const setSettings = useCallback((s: TacticSettings) => {
     setSettingsState(s)
@@ -28,9 +38,29 @@ export default function App() {
       return next
     })
   }, [])
-  const own = useMemo(() => withProgress(NORDWIND, progress), [progress])
+  const [season, setSeasonState] = useState<Season>(loadSeason)
 
-  const onPlayed = useCallback((_m: Match) => updateProgress((p) => addPractice(p, NORDWIND)), [updateProgress])
+  const own = useMemo(() => withProgress(NORDWIND, progress), [progress])
+  const done = finished(season)
+  const day = season.day + 1
+  const oppId = done ? null : fixtures(day)[0].away
+  const opponent = oppId ? teamById(oppId, own) : null
+  const memory = useMemo(() => (oppId ? memoryFor(season, oppId) : undefined), [season, oppId])
+  const history = useMemo(() => recentTargets(season), [season])
+
+  // Nach dem Match: Ergebnis eintragen, das andere Spiel simulieren, Spielpraxis gutschreiben
+  const onPlayed = useCallback(
+    (m: Match) => {
+      setSeasonState((s) => {
+        const next = recordDay(s, own, m)
+        saveSeason(next)
+        return next
+      })
+      updateProgress((p) => addPractice(p, NORDWIND))
+    },
+    [own, updateProgress],
+  )
+
   const onTrain = (t: Training) => {
     if (t.kind === 'attr') updateProgress((p) => addTraining(p, t.player, t.attr))
     else if (t.kind === 'tactic')
@@ -38,17 +68,33 @@ export default function App() {
     else setSettings({ ...settings, buyRules: { ...settings.buyRules, ...t.rules } })
   }
 
+  const reload = () => {
+    setSeasonState(loadSeason())
+    setSettingsState(loadSettings())
+    setProgressState(loadProgress())
+    setTab('start')
+  }
+  const reset = (number = 1) => {
+    resetAll(number)
+    reload()
+  }
+
   if (screen === 'test') return <TestMatch onBack={() => setScreen('tabs')} />
-  if (screen === 'match')
+  if (screen === 'match' && live)
     return (
       <MatchScreen
         own={own}
-        opponent={OPPONENT}
+        opponent={live.opponent}
+        seed={live.seed}
+        memory={live.memory}
         settings={settings}
         onSettings={setSettings}
         onPlayed={onPlayed}
         onTrain={onTrain}
-        onExit={() => setScreen('tabs')}
+        onExit={() => {
+          setScreen('tabs')
+          setTab('start')
+        }}
       />
     )
 
@@ -56,48 +102,38 @@ export default function App() {
     <>
       <main
         className="mx-auto flex min-h-full max-w-[430px] flex-col px-4"
-        style={{ paddingTop: 'max(env(safe-area-inset-top), 24px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 0px) + 84px)' }}
+        style={{ paddingTop: 'max(env(safe-area-inset-top), 20px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 0px) + 90px)' }}
       >
-        {tab === 'taktik' ? (
-          <TacticsScreen settings={settings} onChange={setSettings} opponent={OPPONENT} />
-        ) : (
-          <>
-            <div className="label">Match-Prototyp</div>
-            <h1 className="font-cond mt-1 text-[44px] leading-none font-extrabold">Kellerkinder</h1>
-            <p className="text-ink-2 mt-3 text-[15px]">Fünf Unbekannte, ein Spielzimmer und eine Mini-Saison auf Hafen.</p>
-
-            <section className="border-line bg-surface mt-6 rounded-[14px] border p-4">
-              <div className="label">Nächstes Match</div>
-              <div className="font-cond mt-2 flex items-baseline justify-between text-[28px] font-extrabold">
-                <span className="text-own">Nordwind</span>
-                <span className="text-ink-3 text-[20px]">vs</span>
-                <span className="text-enemy">Kraken</span>
-              </div>
-              <div className="text-ink-3 mt-1 text-[13px]">Hafen · Spieltag 1 von 10</div>
-              <button onClick={() => setTab('taktik')} className="border-line mt-3 flex w-full items-center justify-between border-t pt-3 text-left">
-                <span>
-                  <span className="label block">Deine Taktik</span>
-                  <span className="mt-1 block text-[15px] font-semibold">{summary(settings)}</span>
-                </span>
-                <span className="text-own text-[14px] font-semibold">Ändern</span>
-              </button>
-            </section>
-
-            <div className="min-h-8 flex-1" />
-
-            <button
-              onClick={() => setScreen('match')}
-              className="bg-own font-cond h-12 w-full rounded-[10px] text-[20px] font-extrabold tracking-wide text-[#0A0A0B] uppercase"
-            >
-              Match starten
-            </button>
-            <button onClick={() => setScreen('test')} className="text-ink-3 mt-1 h-11 w-full text-[13px]">
-              Testmatch als Text ansehen
-            </button>
-          </>
+        {tab === 'taktik' && opponent && (
+          <TacticsScreen settings={settings} onChange={setSettings} opponent={opponent} history={history} memory={memory} />
+        )}
+        {tab === 'taktik' && !opponent && <p className="text-ink-2 text-[15px]">Die Saison ist vorbei. Starte unter Start eine neue.</p>}
+        {tab === 'liga' && <League season={season} own={own} onReload={reload} onReset={() => reset(1)} onTest={() => setScreen('test')} />}
+        {tab === 'start' && done && <SeasonEnd season={season} own={own} onNew={() => reset(season.number + 1)} />}
+        {tab === 'start' && !done && (
+          <Home
+            season={season}
+            own={own}
+            settings={settings}
+            onStart={() => {
+              if (!opponent) return
+              setLive({ opponent, seed: matchSeed(season, day, 0), memory })
+              setScreen('match')
+            }}
+            onTactics={() => setTab('taktik')}
+            onReport={() => setReport(true)}
+          />
         )}
       </main>
       <NavBar tab={tab} onTab={setTab} />
+      {report && opponent && (
+        <OpponentReport
+          opponent={opponent}
+          memory={memory ?? { A: 0, B: 0 }}
+          past={season.results.filter((r) => r.away === opponent.id && r.home === own.id)}
+          onClose={() => setReport(false)}
+        />
+      )}
     </>
   )
 }
