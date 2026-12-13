@@ -39,6 +39,9 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 **Timeout**
 - Zwei pro Match. Vorschläge aus dem Team mit Vor- und Nachteilen.
 - Wem du folgst, der spielt etwas besser, wer übergangen wird, etwas schlechter.
+- Ein Timeout wirkt nur über eine bessere Taktik, nicht von selbst. Der falsche Vorschlag kostet, beim Plan bleiben ändert nichts.
+- Die Anweisung aus dem Timeout gilt vier Runden. Steht ein Stack aus dem Timeout und der Gegner kommt woanders, kehrt mrtz von sich aus zum Plan zurück.
+- Richtung: Du bereitest vor, mrtz liest im Spiel.
 - KI-Teams nehmen nach vier verlorenen Runden in Folge selbst ein Timeout.
 
 **Training und Entwicklung**
@@ -76,16 +79,17 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 - Die Verteidigung hat keine lohnende Entscheidung, das Timeout wirkt nicht, Kaufentscheidungen sind fast egal, das Saison-Gedächtnis ist kaum zu spüren, Spieler-Passung gibt es nicht.
 - Diagnose bestätigt: Entscheidungen wirken klein und unsichtbar. Die Ursache liegt vor allem in der Simulation, nicht in der Oberfläche.
 
-## Reparaturversuch der Simulation (Zwischenstand auf Zweig `sim-reparatur`, nicht im Spiel)
+## Reparatur der Simulation (Zweig `sim-reparatur`, noch nicht im Spiel)
 
-Ausprobiert und auf dem Zweig gesichert:
-- KI-Teams bleiben bei ihrer Aufstellung, bis sie zweimal in Folge verlieren, und haben lesbare Vorlieben (Kraken stapelt gern A, Rotfuchs rusht gern B, Ostwall geht gern auf A).
-- Ein Rush liest die Verteidigung zu Rundenbeginn nicht mehr, „Aggressiv“ kontert Rush (+12 für die Verteidiger).
-- Stack als 3 auf dem einen und 2 auf dem anderen Platz, die Mitte bleibt offen.
+Gebaut: KI-Teams mit lesbaren Gewohnheiten, Rush ohne Lesen, „Aggressiv“ kontert Rush, Stack mit Kreuzfeuer und gemeinsamem Retake, Timeout-Anweisung gilt vier Runden, ehrliche Gegnerberichte. Alle Tests grün.
 
-Ergebnis: Sturer Rush ist kein Selbstläufer mehr, das Saison-Gedächtnis wirkt spürbar (Rush B gegen Kraken fällt von 43 auf 34 %). Aber ein Planer, der wie ein Mensch reagiert, schlägt Sturheit weiterhin nicht, und das Timeout wirkt nicht. Sechs Balance-Tests sind rot, Rush ist jetzt zu schwach.
+Ergebnis (Details in `MESSUNG.md`, Abschnitt „Nach der Reparatur“):
+- Ein richtiger Stack bringt jetzt +17 Punkte pro Runde, ein falscher kostet 15.
+- Das Timeout wirkt nur über die richtige Wahl: gegen einen Stack auf euer Ziel +7 Punkte in den nächsten drei Runden, der falsche Vorschlag −8, beim Plan bleiben 0.
+- Reagieren schlägt Sturheit im Match weiter nicht klar (41–43 % gegen 39–41 %), das Orakel kommt auf 75 %.
+- Nordwind gewinnt insgesamt nur noch etwa 40 % statt 51 %, gegen Rotfuchs 13–22 %.
 
-Erkenntnis: Der Ingame-Leader liest Stacks schon selbst in der Runde („Ziel offen“). Was ein Coach zwischen den Runden sieht, weiß mrtz meist schon. Coach-Entscheidungen müssen deshalb Dinge sein, die der IGL nicht kann: Vorbereitung auf Gewohnheiten des Gegners, Aufstellung und Rollen, Timeouts, die die Stimmung und den Plan wirklich ändern. Offene Designfrage, siehe Unterhaltung vom 13.12.2026.
+Erkenntnis: Der Ingame-Leader liest vieles schon selbst in der Runde. Coach-Entscheidungen müssen Dinge sein, die er nicht kann: Vorbereitung auf Gewohnheiten, Aufstellung und Rollen, Timeouts mit echter Wirkung.
 
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
@@ -109,5 +113,6 @@ Diese Wünsche sind notiert und kommen nach dem Prototyp:
 - **Globale Punkteliste über alle Teams,** nach dem Vorbild der früheren ESL-Punkte. Im Spiel mit erfundenem Namen.
 - **Spielerprofile mit Statistiken:** Kills, Tode, Trades, Eröffnungsduelle, Clutches, gewonnene Matches, Entwicklung über die Zeit.
 - **Taktik-Vorlagen wie Formationen im Fußballmanager:** wenige Bausteine, aus denen benannte Vorlagen entstehen, die zu den Stärken der eigenen Spieler passen müssen (etwa „über die AWP“, „Entry-Druck“, „Lurk-Spiel“). Keine 20 handgebauten Taktiken.
+- **Teamchemie:** Wer oft zusammen spielt und dessen Ideen angenommen werden, spielt besser zusammen. Die Stimmung aus dem Timeout ist ein erster Baustein.
 - **Bedingter Plan für den Ingame-Leader** (Idee, je nach Messung). Wie treu und schnell er ihn umsetzt, hängt an Führung und Kommunikation: etwa „wenn sie zweimal B stacken, wechselt auf A“.
 - Weitere Maps mit Map-Veto, Online-Cups, Liga mit Aufstieg, Transfermarkt (siehe `KONZEPT.md`, Stufenplan).

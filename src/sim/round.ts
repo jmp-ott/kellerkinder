@@ -32,11 +32,18 @@ export const TUNING = {
   trade: 0.8,
   resolvePerTick: 0.55,
   /** Wer im Rush rennt, trifft schlechter */
-  rushRun: 0.9,
+  rushRun: 0.6,
+  /** Wie gut der Angreifer zu Rundenbeginn und beim späten Default die Verteidigung liest */
+  readStart: 0,
+  readLate: 0,
   /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
-  aggrVsRush: 1.5,
+  aggrVsRush: 3,
+  /** Vorteil für Verteidiger, die zu dritt auf einem Platz halten */
+  crossfire: 0.4,
+  /** Vorteil beim gemeinsamen Retake aus einem Stack */
+  retake: 1.2,
   /** ... stehen aber gegen langsame Angriffe offen */
-  aggrExposed: 0.4,
+  aggrExposed: 0,
 }
 
 export interface TeamInRound {
@@ -201,7 +208,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     : 'default'
   const tempo = tPlan.sliders.tempo
   const igl = byRole(ts, 'igl')
-  const iglRead = 0.35 + igl.p.attrs.spielverstaendnis / 40
+  // Zu Rundenbeginn weiß der Angreifer wenig: ein Rush liest gar nicht, sonst nur grobe Infos aus der Mitte
+  const iglRead = tactic === 'rush' ? 0 : TUNING.readStart + igl.p.attrs.spielverstaendnis / 100
 
   const ctNear = (s: Site) => cts.filter((a) => a.alive && a.spot?.site === s).length
   const readTarget = (q: number): Site => {
@@ -273,7 +281,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       })
     }
     at(execTime, () => {
-      if (tactic === 'default' && tPlan.sliders.ziel === 'offen') target = readTarget(0.5 + igl.p.attrs.spielverstaendnis / 40)
+      if (tactic === 'default' && tPlan.sliders.ziel === 'offen') target = readTarget(TUNING.readLate + igl.p.attrs.spielverstaendnis / 40)
       events.push({ t: execTime, type: 'execute', team: tIdx, tactic, site: target })
       for (const a of ts) {
         if (!a.alive) continue
@@ -324,6 +332,11 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       if (moving(a, t)) s += (tAggr - 1) * 0.15 - (tactic === 'rush' ? TUNING.rushRun : 0)
     } else {
       s += coord(cSet, cts, 0.8)
+      // Kreuzfeuer: Drei auf einem Platz decken sich gegenseitig, solange wirklich drei dort stehen
+      if (stackSite && !planted && a.spot?.site === stackSite && !moving(a, t) && cts.filter((c) => c.alive && c.spot?.site === stackSite).length >= 3)
+        s += TUNING.crossfire
+      // Abgesprochener Retake: Wer gestapelt hat, holt den anderen Platz gemeinsam zurück
+      if (stackSite && planted && planted !== stackSite) s += TUNING.retake
       const forward = !!a.spot && a.spot === SPOTS[`${a.spot.site === 'mid' ? 'MID' : a.spot.site + '1'}x`]
       if (cAggr === 2 && forward) s += tactic === 'rush' ? (moving(o, t) ? TUNING.aggrVsRush : 0) : -TUNING.aggrExposed
     }
