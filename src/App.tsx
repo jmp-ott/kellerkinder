@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { KRAKEN } from './sim/teams'
+import MatchScreen from './ui/MatchScreen'
 import TestMatch from './ui/TestMatch'
 
 export default function App() {
-  const [screen, setScreen] = useState<'start' | 'test'>('start')
+  const [screen, setScreen] = useState<'start' | 'test' | 'match'>('start')
   if (screen === 'test') return <TestMatch onBack={() => setScreen('start')} />
+  if (screen === 'match') return <MatchScreen opponent={KRAKEN} onExit={() => setScreen('start')} />
 
   return (
     <main
@@ -29,12 +32,14 @@ export default function App() {
       <div className="flex-1" />
 
       <button
-        onClick={() => setScreen('test')}
+        onClick={() => setScreen('match')}
         className="bg-own font-cond h-12 w-full rounded-[10px] text-[20px] font-extrabold tracking-wide text-[#0A0A0B] uppercase"
       >
-        Testmatch ansehen
+        Match starten
       </button>
-      <p className="text-ink-3 mt-2 text-center text-[12px]">Die Simulation als Text. Grafik kommt im nächsten Schritt.</p>
+      <button onClick={() => setScreen('test')} className="text-ink-3 mt-1 h-11 w-full text-[13px]">
+        Testmatch als Text ansehen
+      </button>
     </main>
   )
 }

@@ -131,6 +131,7 @@ export class Match {
       }
     }
 
+    const moneyBuy = { ...this.money }
     const out = simulateRound({
       rng,
       tIdx,
@@ -167,6 +168,7 @@ export class Match {
       buys: buys as [BuyType, BuyType],
       equip,
       moneyBefore,
+      moneyBuy,
       moneyAfter: { ...this.money },
       winner: w,
       reason: out.reason,

@@ -33,11 +33,11 @@ export const REASON_TEXT: Record<EndReason, string> = {
   entschaerft: 'Bombe entschärft',
 }
 
-const ATTACK_VERB: Record<AttackTactic, string> = {
-  rush: 'rusht',
-  default: 'geht auf',
-  split: 'kommt von zwei Seiten auf',
-  fake: 'greift an auf',
+const ATTACK_TEXT: Record<AttackTactic, (site: string) => string> = {
+  rush: (s) => `rusht ${s}`,
+  default: (s) => `geht auf ${s}`,
+  split: (s) => `nimmt ${s} von zwei Seiten`,
+  fake: (s) => `greift ${s} an`,
 }
 
 /** Spielzeit wie auf der Uhr: 1:55 zählt rückwärts */
@@ -59,7 +59,7 @@ export function eventText(e: RoundEvent, teams: [Team, Team]): string {
     case 'explode':
       return 'Bombe explodiert'
     case 'execute':
-      return `${teams[e.team].name} ${ATTACK_VERB[e.tactic]} ${e.site} · Taktik ${TACTIC_NAME[e.tactic]}`
+      return `${teams[e.team].name} ${ATTACK_TEXT[e.tactic](e.site)} · Taktik ${TACTIC_NAME[e.tactic]}`
     case 'fake':
       return `${teams[e.team].name} macht Druck auf ${e.site}`
     case 'stack':

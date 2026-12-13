@@ -92,6 +92,8 @@ export interface RoundLog {
   buys: [BuyType, BuyType]
   equip: Record<string, Equip>
   moneyBefore: Record<string, number>
+  /** Geld nach dem Einkauf, also während der Runde */
+  moneyBuy: Record<string, number>
   moneyAfter: Record<string, number>
   winner: 0 | 1
   reason: EndReason
