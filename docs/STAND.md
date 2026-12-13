@@ -79,7 +79,7 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 - Die Verteidigung hat keine lohnende Entscheidung, das Timeout wirkt nicht, Kaufentscheidungen sind fast egal, das Saison-Gedächtnis ist kaum zu spüren, Spieler-Passung gibt es nicht.
 - Diagnose bestätigt: Entscheidungen wirken klein und unsichtbar. Die Ursache liegt vor allem in der Simulation, nicht in der Oberfläche.
 
-## Reparatur der Simulation (Zweig `sim-reparatur`, noch nicht im Spiel)
+## Reparatur der Simulation (im Spiel seit 13.12.2026)
 
 Gebaut: KI-Teams mit lesbaren Gewohnheiten, Rush ohne Lesen, „Aggressiv“ kontert Rush, Stack mit Kreuzfeuer und gemeinsamem Retake, Timeout-Anweisung gilt vier Runden, ehrliche Gegnerberichte. Alle Tests grün.
 
@@ -93,15 +93,18 @@ Erkenntnis: Der Ingame-Leader liest vieles schon selbst in der Runde. Coach-Ents
 
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
-Gemessen über 30 simulierte Saisons, jeweils mit fester Taktik:
+Gemessen über 60 simulierte Saisons nach der Reparatur:
 
 | Spielweise | Siege |
 | --- | --- |
-| Immer Rush auf B | 42 % |
-| Rush, Ziel offen | 56 % |
-| Default, Ziel offen | 56 % |
-| Split, Ziel offen | 52 % |
-| Zufällig gemischt | 56 % |
+| Immer Rush auf B | 35 % |
+| Rush, Ziel offen | 41 % |
+| Default, Ziel offen | 39 % |
+| Vorbereitet nach Gegnerbericht | 42 % |
+| Reagierend wie ein Mensch | 41 % |
+| Zufällig gemischt | 38 % |
+
+Bewusst so übernommen: Nordwind ist damit schwächer als vorher (51 %). jmp-ott prüft im Test, ob die Saison zu schwer ist.
 
 ## Für später (Version 1 und danach)
 
