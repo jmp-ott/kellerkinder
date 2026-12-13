@@ -93,9 +93,11 @@ export function predictability(s: TacticSettings, h?: History): { value: number;
 }
 
 const STYLE_TEXT: Record<AiStyle, string> = {
-  kraken: 'Kraken stellt gern drei Spieler auf einen Platz und merkt sich schnell, wohin ihr geht. Ein Wechsel des Ziels kann sie auseinanderziehen.',
-  rotfuchs: 'Rotfuchs rusht oft und schnell. Wer ihren Lieblingsplatz stapelt, fängt sie ab.',
-  ostwall: 'Ostwall spielt langsam und verteidigt ausgewogen. Wer sie unter Zeitdruck setzt, erwischt sie oft beim Rotieren.',
+  kraken:
+    'Kraken stellt gern drei Spieler auf einen Platz, solange sie nichts über euch wissen meist auf A. Wer stur A angreift, läuft hinein. Sie merken sich schnell, wohin ihr geht.',
+  rotfuchs:
+    'Rotfuchs rusht oft, am liebsten auf B, und verteidigt aggressiv weit vorn. Ein ruhiger Angriff kommt besser durch als ein Rush, ein Stack auf B fängt ihren Rush ab.',
+  ostwall: 'Ostwall spielt langsam, greift gern A an und steht in der Verteidigung zurückhaltend. Ein schneller Angriff auf B erwischt sie am ehesten.',
 }
 
 /** Was der Gegner über eure Angriffe weiß, als Satz */

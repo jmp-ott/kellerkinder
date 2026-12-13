@@ -32,12 +32,12 @@ export const TUNING = {
   trade: 0.8,
   resolvePerTick: 0.55,
   /** Wer im Rush rennt, trifft schlechter */
-  rushRun: 0.9,
+  rushRun: 0.6,
   /** Wie gut der Angreifer zu Rundenbeginn und beim späten Default die Verteidigung liest */
-  readStart: 0.1,
-  readLate: 0.1,
+  readStart: 0,
+  readLate: 0,
   /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
-  aggrVsRush: 4.5,
+  aggrVsRush: 3,
   /** ... stehen aber gegen langsame Angriffe offen */
   aggrExposed: 0,
 }
@@ -176,11 +176,10 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
   let spotsByRole: Record<string, string>
   if (cPlan.tactic === 'stack') {
     stackSite = cPlan.sliders.ziel === 'offen' ? (rng.chance(0.5) ? 'A' : 'B') : cPlan.sliders.ziel
-    // Drei auf dem gestapelten Platz, zwei auf dem anderen: Die Mitte bleibt dafür offen
     spotsByRole =
       stackSite === 'A'
-        ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'B2', lurker: 'B1' }
-        : { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'A2', igl: 'A1' }
+        ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'MID', lurker: 'B1' }
+        : { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'MID', igl: 'A1' }
   } else {
     spotsByRole = { entry: 'A1', igl: 'A2', awp: 'MID', support: 'B1', lurker: 'B2' }
   }
@@ -371,7 +370,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         if (seen >= 3) go = isMid || !c.anchor
         else go = (isMid && seen >= 2) || (!c.anchor && rng.chance(clamp(0.6 - sv / 40, 0.1, 0.6)))
         // Auf eine Täuschung fallen höchstens zwei herein
-        if (!go || (fooled && count >= 2)) continue
+        // Aus einem Stack lässt sich nur einer wegziehen, die anderen halten ihren Platz
+        if (!go || (fooled && count >= (stackSite && stackSite !== s ? 1 : 2))) continue
         c.spot = { ...SPOTS[`${s}1`], site: s }
         goSite(c, s)
         count++

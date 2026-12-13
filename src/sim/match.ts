@@ -33,6 +33,8 @@ export interface MatchConfig {
 }
 
 export const TIMEOUTS = 2
+/** So viele Runden gilt die Anweisung aus einem Timeout, danach spielt das Team wieder den Plan */
+export const TIMEOUT_ROUNDS = 4
 /** So stark wirkt die Stimmung nach einem Timeout, in Wertepunkten */
 export const MOOD = { follow: 0.8, snub: -0.5 }
 
@@ -56,6 +58,7 @@ export class Match {
   private lostPistol: [boolean, boolean] = [false, false]
   timeoutsLeft: [number, number] = [TIMEOUTS, TIMEOUTS]
   private override: [{ attack?: SidePlan; defense?: SidePlan }, { attack?: SidePlan; defense?: SidePlan }] = [{}, {}]
+  private overrideUntil: [number, number] = [0, 0]
   private buyOverride: ['eco' | 'force' | undefined, 'eco' | 'force' | undefined] = [undefined, undefined]
   private pendingNotes: TimeoutNote[] = []
   /** Welches Team in der ersten Hälfte angreift */
@@ -86,6 +89,7 @@ export class Match {
   takeTimeout(i: 0 | 1, effect: TimeoutEffect, text: string) {
     if (this.timeoutsLeft[i] <= 0 || this.finished) return false
     this.timeoutsLeft[i]--
+    if (effect.attack || effect.defense) this.overrideUntil[i] = this.nextRound + TIMEOUT_ROUNDS - 1
     if (effect.attack) this.override[i].attack = effect.attack
     if (effect.defense) this.override[i].defense = effect.defense
     this.buyOverride[i] = effect.buy
@@ -99,7 +103,7 @@ export class Match {
   nextPlan(i: 0 | 1): SidePlan {
     const number = this.nextRound
     const tIdx = this.tIdxFor(number)
-    const o = i === tIdx ? this.override[i].attack : this.override[i].defense
+    const o = number <= this.overrideUntil[i] ? (i === tIdx ? this.override[i].attack : this.override[i].defense) : undefined
     if (o && !(number === HALF + 1)) return o
     return this.planners[i]({
       round: number,
@@ -171,7 +175,7 @@ export class Match {
       }),
     ) as [SidePlan, SidePlan]
     for (const i of [0, 1] as const) {
-      const o = i === tIdx ? this.override[i].attack : this.override[i].defense
+      const o = number <= this.overrideUntil[i] ? (i === tIdx ? this.override[i].attack : this.override[i].defense) : undefined
       if (o) plans[i] = o
     }
 

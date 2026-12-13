@@ -129,18 +129,23 @@ export function analyzeTimeout(match: Match, i: 0 | 1): Situation {
 
   // 2. Der Gegner greift immer denselben Platz an
   if (!attacking && !switching) {
-    const theirs = rounds.filter((r) => r.tIdx !== i).slice(-4)
-    const count = { A: 0, B: 0 }
-    for (const r of theirs) count[r.tTarget]++
-    const site: Site = count.A >= count.B ? 'A' : 'B'
-    if (count[site] >= 3) {
+    // Ein echtes Muster: dreimal hintereinander derselbe Platz mit derselben Taktik
+    const theirs = rounds.filter((r) => r.tIdx !== i && (r.number <= 12) === (number <= 12)).slice(-3)
+    const seen = (r: (typeof rounds)[number]) => {
+      const e = r.events.find((x) => x.type === 'execute')
+      return e && e.type === 'execute' ? e.tactic : null
+    }
+    const site: Site = theirs[theirs.length - 1]?.tTarget ?? 'A'
+    const shown = theirs.length ? seen(theirs[0]) : null
+    const same = theirs.length === 3 && shown !== null && theirs.every((r) => r.tTarget === site && seen(r) === shown)
+    if (same) {
       const entry = by('entry')
       const stack: SidePlan = { tactic: 'stack', sliders: { ...plan.sliders, ziel: site } }
       const push: SidePlan = { tactic: 'standard', sliders: { ...plan.sliders, ziel: 'offen', aggressivitaet: 2 } }
       const both = [igl, entry]
       return {
         kind: 'sameSite',
-        lage: `${short(opp)} war in den letzten ${theirs.length} Runden ${count[site]}-mal auf ${site}.`,
+        lage: `${short(opp)} kam dreimal hintereinander mit ${TACTIC_NAME[shown!]} auf ${site}.`,
         options: [
           {
             id: 'stack',
