@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Debrief nach dem Match</title>
+
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0B}
+a{color:#FF6B1A;text-decoration:none}a:hover{color:#FF8A47}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 900px; box-sizing: border-box; background: #0A0A0B; color: #F2F2F2; font-family: Barlow, system-ui, sans-serif; display: flex; flex-direction: column; gap: 18px; padding: 20px 16px 24px">
+
+<header style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: #FF5C5C">NIEDERLAGE · AUSGESCHIEDEN</span>
+<h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 44px; line-height: 1"><span style="color: #FF6B1A">11</span><span style="color: #6E6E76"> : </span><span style="color: #4DA3FF">13</span></h1>
+<span style="font-size: 14px; color: #9A9AA2">gegen Kraken Collective · Hamburg Online Cup, Viertelfinale</span>
+</header>
+
+<section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div style="background: #141416; border: 1px solid #2A2A2E; border-radius: 10px; padding: 12px">
+<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; color: #9A9AA2">PUNKTE</div>
+<div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 24px; margin-top: 4px">1.031 <span style="font-family: Barlow, sans-serif; font-size: 13px; color: #FF5C5C">−15</span></div>
+</div>
+<div style="background: #141416; border: 1px solid #2A2A2E; border-radius: 10px; padding: 12px">
+<div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; color: #9A9AA2">PREISGELD</div>
+<div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 24px; margin-top: 4px">0 €</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #9A9AA2">HIER IST DAS MATCH GEKIPPT</div>
+<div style="display: flex; gap: 3px; align-items: flex-end">
+<sc-for list="{{runden}}" as="r" hint-placeholder-count="24">
+<span style="flex: 1; border-radius: 2px; height: {{r.h}}; background: {{r.c}}; margin-left: {{r.gap}}; outline: {{r.ring}}; outline-offset: 2px"></span>
+</sc-for>
+</div>
+<article style="border-radius: 12px; background: #141416; border: 1px solid #2A2A2E; padding: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 20px">Runde 19</span><span style="font-size: 13px; color: #FF5C5C; font-weight: 700">4 gegen 2 verloren</span></div>
+<p style="margin: 6px 0 0; font-size: 14px; line-height: 1.4; color: #C9C9CF">Ihr wart auf B in Überzahl. brkn und jojo sind nacheinander allein in den Rauch gelaufen.</p>
+</article>
+<article style="border-radius: 12px; background: #141416; border: 1px solid #2A2A2E; padding: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 20px">Runde 21</span><span style="font-size: 13px; color: #FF5C5C; font-weight: 700">Force-Buy verloren</span></div>
+<p style="margin: 6px 0 0; font-size: 14px; line-height: 1.4; color: #C9C9CF">Nach dem Force-Buy war die Kasse leer. Runde 22 musstet ihr mit Pistolen spielen.</p>
+</article>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #9A9AA2">WAS DU DARAUS LERNST</div>
+<div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #141416; border: 1px solid #2A2A2E">
+<span style="flex: none; width: 8px; height: 8px; border-radius: 999px; background: #FF5C5C; margin-top: 7px"></span>
+<span style="font-size: 15px; font-weight: 600; line-height: 1.4">brkn ist viermal allein auf A gestorben.</span>
+</div>
+<div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #141416; border: 1px solid #2A2A2E">
+<span style="flex: none; width: 8px; height: 8px; border-radius: 999px; background: #FF5C5C; margin-top: 7px"></span>
+<span style="font-size: 15px; font-weight: 600; line-height: 1.4">Ihr habt fünf von sechs Force-Buys verloren.</span>
+</div>
+</section>
+
+<section style="display: flex; gap: 12px; padding: 14px; border-radius: 12px; background: #10161F; border: 1px solid #1E2C3E">
+<svg width="22" height="14" viewBox="0 0 22 14" style="flex: none; margin-top: 3px" role="img" aria-label="Deutschland"><rect width="22" height="4.67" fill="#000"/><rect y="4.67" width="22" height="4.67" fill="#DD0000"/><rect y="9.33" width="22" height="4.67" fill="#FFCE00"/></svg>
+<div>
+<div style="font-size: 12px; font-weight: 700; color: #4DA3FF">Im Ticker · Kraken-Coach</div>
+<p style="margin: 4px 0 0; font-size: 14px; line-height: 1.4">„Nordwind spielt immer B. Diesmal haben wir gewartet.“</p>
+</div>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<button style="height: 50px; border-radius: 10px; border: 0; background: #FF6B1A; color: #0A0A0B; font-weight: 700; font-size: 16px">Training darauf ausrichten</button>
+<button style="height: 46px; border-radius: 10px; border: 1px solid #3A3A40; background: transparent; color: #F2F2F2; font-weight: 600; font-size: 15px">Weiter</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const folge = 'WLWWLWLWWLLWWLLWWLLLLWLL'.split('');
+    const kipp = [18, 20];
+    const runden = folge.map((x, i) => ({
+      c: x === 'W' ? '#FF6B1A' : '#4DA3FF',
+      h: kipp.includes(i) ? '18px' : '10px',
+      ring: kipp.includes(i) ? '2px solid #F2F2F2' : 'none',
+      gap: i === 12 ? '8px' : '0'
+    }));
+    return { runden };
+  }
+}
+</script>
+
+<script>
+(function(){
+  class DCLogic { constructor(){ this.props = {}; this.state = {}; } setState(){} forceUpdate(){} }
+  window.DCLogic = DCLogic;
+  const code = document.querySelector('script[data-dc-script]').textContent;
+  const Comp = new Function('DCLogic', code + '; return Component;')(DCLogic);
+  const vals = new Comp().renderVals();
+  const look = (scope, path) => path.trim().split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
+  const fill = (s, scope) => s.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, p) => { const v = look(scope, p); return v == null ? '' : String(v); });
+  function walk(node, scope) {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === 3) { child.nodeValue = fill(child.nodeValue, scope); continue; }
+      if (child.nodeType !== 1) continue;
+      const tag = child.tagName.toLowerCase();
+      if (tag === 'sc-for') {
+        const list = look(scope, child.getAttribute('list').replace(/[{}]/g, '')) || [];
+        const as = child.getAttribute('as');
+        const frag = document.createDocumentFragment();
+        list.forEach((item, i) => {
+          const holder = document.createElement('div');
+          holder.innerHTML = child.innerHTML;
+          walk(holder, { ...scope, [as]: item, $index: i });
+          while (holder.firstChild) frag.appendChild(holder.firstChild);
+        });
+        child.replaceWith(frag);
+        continue;
+      }
+      for (const a of [...child.attributes]) if (a.value.includes('{{')) child.setAttribute(a.name, fill(a.value, scope));
+      walk(child, scope);
+    }
+  }
+  const root = document.querySelector('x-dc');
+  const helmet = root.querySelector('helmet');
+  if (helmet) { document.head.insertAdjacentHTML('beforeend', helmet.innerHTML); helmet.remove(); }
+  walk(root, vals);
+  document.body.dataset.done = '1';
+})();
+</script>
+
+<style>body{display:flex;justify-content:center}</style>
+</body>
+</html>

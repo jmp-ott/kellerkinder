@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Match-Viewer</title>
+
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0B}
+a{color:#FF6B1A;text-decoration:none}a:hover{color:#FF8A47}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1040px; box-sizing: border-box; background: #0A0A0B; color: #F2F2F2; font-family: Barlow, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 24px">
+
+<section style="background: #141416; border: 1px solid #2A2A2E; border-radius: 14px; padding: 14px 12px">
+<div style="display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 2 L32 7 V18 C32 26 26 31 18 34 C10 31 4 26 4 18 V7 Z" fill="#FF6B1A"/><path d="M11 13h14M9 18h18M11 23h10" stroke="#0A0A0B" stroke-width="2.6" stroke-linecap="round"/></svg>
+<span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: 0.03em">NORDWIND</span>
+</div>
+<span style="font-size: 13px; font-weight: 700; color: #FF6B1A">$ 21.400</span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center">
+<div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 42px; line-height: 1"><span style="color: #FF6B1A">9</span><span style="color: #6E6E76"> : </span><span style="color: #4DA3FF">7</span></div>
+<span style="font-size: 12px; color: #9A9AA2; margin-top: 2px">Runde 17 · 0:48</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-end">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: 0.03em">KRAKEN</span>
+<svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#4DA3FF"/><path d="M9 21c2-3 4-3 6 0s4 3 6 0 4-3 6 0M12 14a6 6 0 0 1 12 0" fill="none" stroke="#0A0A0B" stroke-width="2.4" stroke-linecap="round"/></svg>
+</div>
+<span style="font-size: 13px; font-weight: 700; color: #4DA3FF">$ 18.900</span>
+</div>
+</div>
+<div style="display: flex; gap: 3px; margin-top: 12px; align-items: center">
+<sc-for list="{{runden}}" as="r" hint-placeholder-count="16">
+<span style="flex: 1; height: 6px; border-radius: 2px; background: {{r.c}}; margin-left: {{r.gap}}"></span>
+</sc-for>
+</div>
+</section>
+
+<section style="position: relative">
+<svg width="358" height="358" viewBox="0 0 358 358" role="img" aria-label="Map Hafen von oben, Nordwind greift B an, Kraken steht mit drei Spielern auf B">
+<rect width="358" height="358" rx="12" fill="#111113"/>
+<g fill="#1D1D21">
+<rect x="28" y="38" width="302" height="44" rx="4"/>
+<rect x="28" y="276" width="302" height="44" rx="4"/>
+<rect x="28" y="38" width="44" height="282" rx="4"/>
+<rect x="286" y="38" width="44" height="282" rx="4"/>
+<rect x="158" y="38" width="42" height="282" rx="4"/>
+<rect x="72" y="168" width="86" height="30" rx="4"/>
+</g>
+<rect x="28" y="38" width="112" height="92" rx="6" fill="#FF6B1A" fill-opacity="0.08" stroke="#FF6B1A" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+<rect x="218" y="228" width="112" height="92" rx="6" fill="#FF6B1A" fill-opacity="0.08" stroke="#FF6B1A" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+<text x="118" y="122" font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="30" fill="#FF6B1A" fill-opacity="0.55">A</text>
+<text x="228" y="258" font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="30" fill="#FF6B1A" fill-opacity="0.55">B</text>
+<text x="40" y="30" font-family="Barlow, sans-serif" font-size="11" font-weight="600" fill="#8A8A92">KRAN</text>
+<text x="252" y="344" font-family="Barlow, sans-serif" font-size="11" font-weight="600" fill="#8A8A92">LAGERHALLEN</text>
+<text x="166" y="30" font-family="Barlow, sans-serif" font-size="11" font-weight="600" fill="#8A8A92">MITTE</text>
+<text x="34" y="344" font-family="Barlow, sans-serif" font-size="11" font-weight="600" fill="#8A8A92">T-START</text>
+<text x="282" y="30" font-family="Barlow, sans-serif" font-size="11" font-weight="600" fill="#8A8A92">CT-START</text>
+<path d="M52 300 H196" fill="none" stroke="#FF6B1A" stroke-width="2" stroke-dasharray="3 5" stroke-opacity="0.7"/>
+<path d="M52 300 V190 H170 V150" fill="none" stroke="#FF6B1A" stroke-width="2" stroke-dasharray="3 5" stroke-opacity="0.45"/>
+<g fill="#FF6B1A" stroke="#0A0A0B" stroke-width="2">
+<circle cx="196" cy="300" r="10"/><circle cx="218" cy="288" r="10"/><circle cx="174" cy="306" r="10"/><circle cx="240" cy="302" r="10"/><circle cx="178" cy="142" r="10"/>
+</g>
+<circle cx="218" cy="288" r="15" fill="none" stroke="#FFC53D" stroke-width="2"/>
+<g font-family="Barlow, sans-serif" font-size="10" font-weight="700" fill="#0A0A0B" text-anchor="middle">
+<text x="196" y="304">F</text><text x="218" y="292">K</text><text x="174" y="310">J</text><text x="240" y="306">M</text><text x="178" y="146">B</text>
+</g>
+<g fill="#4DA3FF" stroke="#0A0A0B" stroke-width="2">
+<circle cx="272" cy="250" r="10"/><circle cx="304" cy="266" r="10"/><circle cx="292" cy="234" r="10"/><circle cx="86" cy="66" r="10"/>
+</g>
+<g font-family="Barlow, sans-serif" font-size="10" font-weight="700" fill="#0A0A0B" text-anchor="middle">
+<text x="272" y="254">K</text><text x="304" y="270">N</text><text x="292" y="238">O</text><text x="86" y="70">T</text>
+</g>
+<path d="M256 284l10 10M266 284l-10 10" stroke="#6E6E76" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 8px">
+<button aria-label="Pause" style="flex: none; width: 46px; height: 46px; border-radius: 10px; border: 1px solid #3A3A40; background: #141416; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" stroke="#F2F2F2" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+<div style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 10px; background: #141416; border: 1px solid #2A2A2E">
+<button style="border: 0; border-radius: 7px; background: transparent; color: #C9C9CF; font-weight: 700; font-size: 14px">x1</button>
+<button style="border: 0; border-radius: 7px; background: #F2F2F2; color: #0A0A0B; font-weight: 700; font-size: 14px">x2</button>
+<button style="border: 0; border-radius: 7px; background: transparent; color: #C9C9CF; font-weight: 700; font-size: 14px">x5</button>
+</div>
+<button style="flex: none; height: 46px; padding: 0 14px; border-radius: 10px; border: 0; background: #FF6B1A; color: #0A0A0B; font-weight: 700; font-size: 14px">Timeout · 2</button>
+</div>
+<button style="height: 44px; border-radius: 10px; border: 1px solid #3A3A40; background: transparent; color: #F2F2F2; font-weight: 600; font-size: 14px">Nur Ergebnis zeigen</button>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{eigene}}" as="s" hint-placeholder-count="5">
+<div style="background: #141416; border-radius: 8px; padding: 7px 9px; border-left: 3px solid #FF6B1A">
+<div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 700">{{s.nick}}</span><span style="color: #9A9AA2">{{s.geld}}</span></div>
+<div style="height: 4px; border-radius: 2px; background: #2A2A2E; margin-top: 5px"><div style="height: 4px; border-radius: 2px; width: {{s.hp}}; background: {{s.hpColor}}"></div></div>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{gegner}}" as="s" hint-placeholder-count="5">
+<div style="background: #141416; border-radius: 8px; padding: 7px 9px; border-left: 3px solid {{s.edge}}; opacity: {{s.op}}">
+<div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 700; text-decoration: {{s.deco}}">{{s.nick}}</span><span style="color: #9A9AA2">{{s.geld}}</span></div>
+<div style="height: 4px; border-radius: 2px; background: #2A2A2E; margin-top: 5px"><div style="height: 4px; border-radius: 2px; width: {{s.hp}}; background: {{s.hpColor}}"></div></div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="background: #141416; border: 1px solid #2A2A2E; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #9A9AA2"><span>EREIGNISSE</span><span>NEUESTE OBEN</span></div>
+<div style="display: flex; gap: 10px; font-size: 13.5px"><span style="flex: none; width: 66px; color: #9A9AA2">R17 · 0:48</span><span>Kraken stellt drei Spieler auf B</span></div>
+<div style="display: flex; gap: 10px; font-size: 13.5px"><span style="flex: none; width: 66px; color: #9A9AA2">R17 · 0:52</span><span><b style="color: #FF6B1A">kalle</b> erledigt <b style="color: #4DA3FF">vex</b> · AWP</span></div>
+<div style="display: flex; gap: 10px; font-size: 13.5px"><span style="flex: none; width: 66px; color: #9A9AA2">R17 · 1:05</span><span>Nordwind rusht B · Taktik Rush</span></div>
+<div style="display: flex; gap: 10px; font-size: 13.5px"><span style="flex: none; width: 66px; color: #9A9AA2">R16</span><span>Bombe explodiert · Runde an Nordwind</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const folge = 'WLWWLWLWWLLWWLLW'.split('');
+    const runden = folge.map((x, i) => ({ c: x === 'W' ? '#FF6B1A' : '#4DA3FF', gap: i === 12 ? '8px' : '0' }));
+    const hpColor = (hp) => (hp >= 60 ? '#3DDC84' : (hp > 0 ? '#FFB020' : '#3A3A40'));
+    const eigene = [['kalle', 100, 4750], ['f1nn', 64, 1200], ['mrtz', 100, 2900], ['jojo', 88, 850], ['brkn', 100, 3400]]
+      .map(([nick, hp, g]) => ({ nick, hp: hp + '%', hpColor: hpColor(hp), geld: '$ ' + g.toLocaleString('de-DE') }));
+    const gegner = [['vex', 0, 0], ['krk', 100, 3100], ['nils', 72, 1650], ['ozzy', 100, 4200], ['tmo', 45, 900]]
+      .map(([nick, hp, g]) => ({ nick, hp: hp + '%', hpColor: hpColor(hp), geld: '$ ' + g.toLocaleString('de-DE'), edge: hp ? '#4DA3FF' : '#3A3A40', op: hp ? 1 : 0.5, deco: hp ? 'none' : 'line-through' }));
+    return { runden, eigene, gegner };
+  }
+}
+</script>
+
+<script>
+(function(){
+  class DCLogic { constructor(){ this.props = {}; this.state = {}; } setState(){} forceUpdate(){} }
+  window.DCLogic = DCLogic;
+  const code = document.querySelector('script[data-dc-script]').textContent;
+  const Comp = new Function('DCLogic', code + '; return Component;')(DCLogic);
+  const vals = new Comp().renderVals();
+  const look = (scope, path) => path.trim().split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
+  const fill = (s, scope) => s.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, p) => { const v = look(scope, p); return v == null ? '' : String(v); });
+  function walk(node, scope) {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === 3) { child.nodeValue = fill(child.nodeValue, scope); continue; }
+      if (child.nodeType !== 1) continue;
+      const tag = child.tagName.toLowerCase();
+      if (tag === 'sc-for') {
+        const list = look(scope, child.getAttribute('list').replace(/[{}]/g, '')) || [];
+        const as = child.getAttribute('as');
+        const frag = document.createDocumentFragment();
+        list.forEach((item, i) => {
+          const holder = document.createElement('div');
+          holder.innerHTML = child.innerHTML;
+          walk(holder, { ...scope, [as]: item, $index: i });
+          while (holder.firstChild) frag.appendChild(holder.firstChild);
+        });
+        child.replaceWith(frag);
+        continue;
+      }
+      for (const a of [...child.attributes]) if (a.value.includes('{{')) child.setAttribute(a.name, fill(a.value, scope));
+      walk(child, scope);
+    }
+  }
+  const root = document.querySelector('x-dc');
+  const helmet = root.querySelector('helmet');
+  if (helmet) { document.head.insertAdjacentHTML('beforeend', helmet.innerHTML); helmet.remove(); }
+  walk(root, vals);
+  document.body.dataset.done = '1';
+})();
+</script>
+
+<style>body{display:flex;justify-content:center}</style>
+</body>
+</html>
