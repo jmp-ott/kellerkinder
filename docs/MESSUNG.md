@@ -21,6 +21,109 @@ MESSUNG2=1 npx vitest run src/sim/messung.test.ts --disableConsoleIntercept
 8. **Ein Match dauert auf x2, dem Starttempo, etwa drei Minuten** (eng 3:40, klar 2:30). Unter 60 Sekunden heißt: x5 oder überspringen.
 9. **Spannung:** Ein Viertel der Matches ist eng (beide Teams mindestens 11). In 60 % liegt ein Team irgendwann 6 Runden hinten, nur 9 bis 15 % davon werden gedreht oder gerettet.
 
+## Nach der Reparatur (Zweig `sim-reparatur`, Stand 13.12.2026)
+
+Was geändert wurde:
+- KI-Teams bleiben bei ihrer Aufstellung, bis sie zweimal in Folge verlieren, und haben lesbare Vorlieben.
+- Ein Rush liest die Verteidigung nicht mehr, „Aggressiv“ kontert Rush.
+- Ein Stack hält seinen Platz besser (Kreuzfeuer, solange drei dort stehen) und holt den anderen Platz gemeinsam zurück.
+- Timeout-Anweisungen gelten vier Runden. Ein Stack aus dem Timeout wird aufgehoben, sobald der Gegner woanders kommt.
+- „Gleicher Platz“ zählt erst, wenn der Gegner dreimal hintereinander dieselbe Taktik auf denselben Platz spielt.
+
+Ergebnis:
+1. **Ein Stack wirkt jetzt, wenn er richtig liegt.** Im Labor: +17 Punkte pro Runde, falsch −15. Vorher: +13 und −24.
+2. **Das Timeout wirkt nur über die richtige Wahl.** Gegen einen Stack auf euer Ziel: Platz wechseln 55 statt 48 % in den nächsten drei Runden, falscher Vorschlag 40 %, beim Plan bleiben 48 %. Gegen dreimal Split auf denselben Platz: Stack 60 statt 36 % (wenige Fälle). Gegen Default-Muster bringt nichts etwas.
+3. **Reagieren schlägt Sturheit weiterhin nicht klar:** reagierend 41–43 %, stur 39–41 %, vorbereitet 42 %. Das Orakel kommt auf 75 %. Der Spielraum ist da, ein einfacher Planer findet ihn nicht.
+4. **Nordwind ist insgesamt schwächer geworden:** etwa 40 % Siege statt 51 %, gegen Rotfuchs nur noch 13–22 %.
+5. Kaufentscheidungen bleiben egal (±2).
+
+### 2. Spielweisen über ganze Saisons
+
+60 Saisons pro Spielweise, gleiche Seeds für alle Spielweisen.
+
+| Spielweise | Siege | Unentsch. | Runden | Angriff | Verteid. | Kraken | Ostwall | Rotfuchs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Default offen, Standard (stur) | 39 % | 12 % | 48 % | 48 % | 49 % | 40 % | 60 % | 17 % |
+| Rush offen, Standard (stur) | 41 % | 9 % | 48 % | 47 % | 49 % | 44 % | 64 % | 14 % |
+| Rush B, Standard (stur) | 35 % | 11 % | 47 % | 44 % | 49 % | 36 % | 58 % | 10 % |
+| Zufällig gemischt | 38 % | 10 % | 48 % | 48 % | 48 % | 34 % | 65 % | 17 % |
+| Vorbereitet (Gegnerbericht, stur) | 42 % | 11 % | 49 % | 50 % | 48 % | 42 % | 72 % | 13 % |
+| Reagierend wie ein Mensch | 41 % | 11 % | 49 % | 48 % | 50 % | 37 % | 63 % | 22 % |
+| Reagierend ohne Fehler | 43 % | 11 % | 49 % | 48 % | 51 % | 37 % | 68 % | 26 % |
+| Orakel (Obergrenze) | 75 % | 8 % | 60 % | 63 % | 57 % | 83 % | 93 % | 47 % |
+
+Unsicherheit bei 600 Matches: etwa ±4 Prozentpunkte bei den Siegen (95 %).
+
+**Spannung** (aus Sicht aller Matches dieser Spielweise)
+
+| Spielweise | eng (beide ≥ 11) | Rückstand von 6+ Runden | davon gedreht oder gerettet |
+| --- | --- | --- | --- |
+| Default offen, Standard (stur) | 26 % | 60 % | 13 % |
+| Rush offen, Standard (stur) | 20 % | 66 % | 9 % |
+| Rush B, Standard (stur) | 21 % | 64 % | 11 % |
+| Zufällig gemischt | 22 % | 60 % | 7 % |
+| Vorbereitet (Gegnerbericht, stur) | 25 % | 62 % | 10 % |
+| Reagierend wie ein Mensch | 25 % | 57 % | 11 % |
+| Reagierend ohne Fehler | 24 % | 60 % | 11 % |
+| Orakel (Obergrenze) | 18 % | 68 % | 5 % |
+
+**Gegner-Anpassung: Siegquote im Angriff gegen Kraken, 1. bis 4. Match der Saison**
+
+| Spielweise | 1. | 2. | 3. | 4. |
+| --- | --- | --- | --- | --- |
+| Default offen, Standard (stur) | 45 % | 49 % | 44 % | 49 % |
+| Rush offen, Standard (stur) | 50 % | 47 % | 46 % | 51 % |
+| Rush B, Standard (stur) | 50 % | 43 % | 43 % | 42 % |
+| Zufällig gemischt | 46 % | 48 % | 43 % | 48 % |
+| Vorbereitet (Gegnerbericht, stur) | 45 % | 48 % | 46 % | 48 % |
+| Reagierend wie ein Mensch | 45 % | 49 % | 46 % | 45 % |
+| Reagierend ohne Fehler | 47 % | 47 % | 46 % | 47 % |
+| Orakel (Obergrenze) | 68 % | 65 % | 67 % | 65 % |
+
+_Dauer bis hier: 461 s_
+
+### 3. Timeout
+
+Erste Lage, in der Nordwind 4 Runden in Folge verloren hat. Gleiche Seeds, einmal ohne Timeout, einmal mit jedem Vorschlag. 150 Matches pro Gegner, Nordwind spielt „Default offen“.
+
+| Lage | Fälle | ohne Timeout | Vorschlag 1 | Vorschlag 2 | Vorschlag 3 | Matchpunkte ohne → beste Wahl |
+| --- | --- | --- | --- | --- | --- | --- |
+| nach Serie: streak | 209 | 42 % · 45 % | 41 % · 45 % | 41 % · 44 % | 42 % · 45 % | 25 % → 27 % |
+| nach Serie: sameSite (Default) | 20 | 40 % · 48 % | 45 % · 50 % | 37 % · 52 % | 40 % · 48 % | 18 % → 18 % |
+| nach Serie: stack | 23 | 46 % · 47 % | 48 % · 49 % | 33 % · 43 % | 46 % · 47 % | 35 % → 37 % |
+| nach Serie: sameSite (Fake) | 9 | 48 % · 58 % | 63 % · 68 % | 41 % · 39 % | 48 % · 58 % | 22 % → 28 % |
+| nach Serie: sameSite (Split) | 14 | 36 % · 37 % | 60 % · 47 % | 45 % · 42 % | 36 % · 37 % | 14 % → 21 % |
+| nach Serie: sameSite (Rush) | 30 | 39 % · 40 % | 43 % · 43 % | 42 % · 41 % | 39 % · 40 % | 13 % → 15 % |
+| bei Muster: sameSite (Default) | 154 | 54 % · 55 % | 55 % · 55 % | 50 % · 55 % | 54 % · 55 % | 51 % → 52 % |
+| bei Muster: stack | 68 | 48 % · 49 % | 55 % · 49 % | 40 % · 48 % | 48 % · 49 % | 46 % → 50 % |
+| bei Muster: sameSite (Fake) | 39 | 44 % · 47 % | 45 % · 45 % | 40 % · 45 % | 44 % · 47 % | 26 % → 31 % |
+| bei Muster: sameSite (Rush) | 81 | 38 % · 38 % | 42 % · 45 % | 42 % · 40 % | 38 % · 38 % | 20 % → 27 % |
+| bei Muster: sameSite (Split) | 65 | 55 % · 48 % | 57 % · 51 % | 47 % · 48 % | 55 % · 48 % | 41 % → 41 % |
+
+(Erste Zahl: Rundenquote der nächsten 3 Runden. Zweite Zahl: Rest der Halbzeit, nur Runden, in denen beide Teams voll gekauft haben. Matchpunkte: Sieg 1, Unentschieden 0,5.)
+
+### 4. Kaufentscheidung
+
+Erste Runde nach der Pistolrunde, in der Nordwind knapp bei Kasse ist. Einmal so, wie die Kaufregeln entscheiden, einmal erzwungen Eco, einmal erzwungen Force. 150 Matches pro Gegner.
+
+| Lage | Fälle | nach Regel | Eco erzwungen | Force erzwungen | Matchpunkte Regel / Eco / Force |
+| --- | --- | --- | --- | --- | --- |
+| Regel wählt force | 450 | 45 % | 43 % | 45 % | 49 % / 49 % / 49 % |
+
+**Kaufregeln über ganze Matches** (Matchpunkte gegen alle drei Gegner)
+
+| Kaufregeln | Matchpunkte |
+| --- | --- |
+| Standard (alle drei an außer AWP) | 45 % |
+| nie unter 2.000 sparen | 44 % |
+| kein Force nach verlorener Pistole | 45 % |
+| AWP nur bei Vollkauf | 45 % |
+
+### 5. Was die Simulation an ehrlichen Ereignissen liefert
+
+stack: 3, execute: 23, kill: 162, rotate: 18, plant: 11, defuse: 5, explode: 1, fake: 1
+
+
 ## Zum Wirkungsband
 
 Die Rechnung von Muse stimmt (Tabelle 6): 54 % statt 50 % pro Runde heißen 58 % statt 42 % gewonnene Matches. Daraus folgt:

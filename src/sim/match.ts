@@ -115,6 +115,18 @@ export class Match {
     })
   }
 
+  /** Hebt einen Stack aus dem Timeout auf, wenn der Gegner in der letzten Runde woanders kam */
+  private iglReads(i: 0 | 1) {
+    const last = this.rounds[this.rounds.length - 1]
+    if (!last || this.nextRound > this.overrideUntil[i]) return
+    const stack = last.events.find((e) => e.type === 'stack')
+    const site = stack && stack.type === 'stack' ? stack.site : null
+    if (last.tIdx !== i && this.override[i].defense?.tactic === 'stack' && site && site !== last.tTarget) {
+      // Euer Stack stand, aber der Gegner kam woanders
+      this.override[i].defense = undefined
+    }
+  }
+
   /** Verlorene Runden in Folge */
   streak(i: 0 | 1): number {
     return this.lossStreak[i]
@@ -155,6 +167,9 @@ export class Match {
       // Timeout-Pläne gelten nur bis zur Halbzeit
       this.override = [{}, {}]
     }
+
+    // Der Ingame-Leader liest mit: Läuft die Anweisung aus dem Timeout ins Leere, kehrt das Team zum Plan zurück
+    for (const i of [0, 1] as const) this.iglReads(i)
 
     // KI-Teams nehmen nach vier verlorenen Runden in Folge ein Timeout
     for (const i of [0, 1] as const)

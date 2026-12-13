@@ -38,6 +38,10 @@ export const TUNING = {
   readLate: 0,
   /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
   aggrVsRush: 3,
+  /** Vorteil für Verteidiger, die zu dritt auf einem Platz halten */
+  crossfire: 0.4,
+  /** Vorteil beim gemeinsamen Retake aus einem Stack */
+  retake: 1.2,
   /** ... stehen aber gegen langsame Angriffe offen */
   aggrExposed: 0,
 }
@@ -328,6 +332,11 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       if (moving(a, t)) s += (tAggr - 1) * 0.15 - (tactic === 'rush' ? TUNING.rushRun : 0)
     } else {
       s += coord(cSet, cts, 0.8)
+      // Kreuzfeuer: Drei auf einem Platz decken sich gegenseitig, solange wirklich drei dort stehen
+      if (stackSite && !planted && a.spot?.site === stackSite && !moving(a, t) && cts.filter((c) => c.alive && c.spot?.site === stackSite).length >= 3)
+        s += TUNING.crossfire
+      // Abgesprochener Retake: Wer gestapelt hat, holt den anderen Platz gemeinsam zurück
+      if (stackSite && planted && planted !== stackSite) s += TUNING.retake
       const forward = !!a.spot && a.spot === SPOTS[`${a.spot.site === 'mid' ? 'MID' : a.spot.site + '1'}x`]
       if (cAggr === 2 && forward) s += tactic === 'rush' ? (moving(o, t) ? TUNING.aggrVsRush : 0) : -TUNING.aggrExposed
     }
@@ -370,8 +379,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         if (seen >= 3) go = isMid || !c.anchor
         else go = (isMid && seen >= 2) || (!c.anchor && rng.chance(clamp(0.6 - sv / 40, 0.1, 0.6)))
         // Auf eine Täuschung fallen höchstens zwei herein
-        // Aus einem Stack lässt sich nur einer wegziehen, die anderen halten ihren Platz
-        if (!go || (fooled && count >= (stackSite && stackSite !== s ? 1 : 2))) continue
+        if (!go || (fooled && count >= 2)) continue
         c.spot = { ...SPOTS[`${s}1`], site: s }
         goSite(c, s)
         count++
