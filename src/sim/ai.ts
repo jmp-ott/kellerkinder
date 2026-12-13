@@ -25,12 +25,18 @@ interface StyleDef {
   /** Wie stark sie sich auf den Gegner einstellen, 0 bis 1 */
   adapt: number
   defAggr: Level
+  /** Lieblingsplatz im Angriff und wie oft sie ihn wählen */
+  attackPref: { site: Site; p: number }
+  /** Wo sie stapeln, solange sie nichts über den Gegner wissen */
+  stackPref: Site
+  /** Wie treu sie ihrer Aufstellung bleiben, solange sie nicht zweimal in Folge verlieren */
+  stick: number
 }
 
 export const STYLES: Record<AiStyle, StyleDef> = {
-  rotfuchs: { attack: { rush: 0.55, split: 0.25, default: 0.1, fake: 0.1 }, tempo: 2, aggr: 2, gran: 1, stackBase: 0.15, adapt: 0.3, defAggr: 2 },
-  ostwall: { attack: { rush: 0.05, split: 0.2, default: 0.6, fake: 0.15 }, tempo: 0, aggr: 0, gran: 2, stackBase: 0.2, adapt: 0.6, defAggr: 0 },
-  kraken: { attack: { rush: 0.15, split: 0.3, default: 0.35, fake: 0.2 }, tempo: 1, aggr: 1, gran: 1, stackBase: 0.45, adapt: 0.9, defAggr: 1 },
+  rotfuchs: { attack: { rush: 0.55, split: 0.25, default: 0.1, fake: 0.1 }, tempo: 2, aggr: 2, gran: 1, stackBase: 0.15, adapt: 0.3, defAggr: 2, attackPref: { site: 'B', p: 0.6 }, stackPref: 'B', stick: 0.6 },
+  ostwall: { attack: { rush: 0.05, split: 0.2, default: 0.6, fake: 0.15 }, tempo: 0, aggr: 0, gran: 2, stackBase: 0.2, adapt: 0.6, defAggr: 0, attackPref: { site: 'A', p: 0.5 }, stackPref: 'A', stick: 0.85 },
+  kraken: { attack: { rush: 0.15, split: 0.3, default: 0.35, fake: 0.2 }, tempo: 1, aggr: 1, gran: 1, stackBase: 0.45, adapt: 0.9, defAggr: 1, attackPref: { site: 'A', p: 0.2 }, stackPref: 'A', stick: 0.7 },
 }
 
 /** Wie gut die KI-Teams ihre Taktiken einstudiert haben */
@@ -53,7 +59,21 @@ export function aiPlanner(style: AiStyle, memory?: OpponentMemory): Planner {
   const s = STYLES[style]
   return (ctx) => {
     const { rng } = ctx
+    // Wie echte Teams: bei einer Aufstellung bleiben, bis sie zweimal hintereinander damit verlieren
+    const mine = ctx.history.filter((h) => (ctx.side === 'T' ? h.tIdx === ctx.self : h.tIdx !== ctx.self))
+    const last = mine[mine.length - 1]
+    const prev = mine[mine.length - 2]
+    const sameHalf = last && (last.number <= 12) === (ctx.round <= 12)
+    const lostTwice = !!prev && last.winner !== ctx.self && prev.winner !== ctx.self
+    const keep = sameHalf && !lostTwice && rng.chance(s.stick)
     if (ctx.side === 'T') {
+      if (keep) {
+        const plan = last.plans[ctx.self]
+        // Nur wenn der Gegner genau dort zweimal gestapelt hat, weichen sie trotzdem aus
+        const seen = mine.slice(-3).flatMap((h) => h.events.filter((e) => e.type === 'stack')).map((e) => (e.type === 'stack' ? e.site : 'A'))
+        const blocked = (['A', 'B'] as Site[]).find((x) => seen.filter((y) => y === x).length >= 2 && last.tTarget === x)
+        if (!blocked || !rng.chance(s.adapt)) return { ...plan, sliders: { ...plan.sliders, ziel: plan.sliders.ziel === 'offen' ? last.tTarget : plan.sliders.ziel } }
+      }
       let r = rng.next()
       let tactic: AttackTactic = 'default'
       for (const [t, w] of Object.entries(s.attack) as [AttackTactic, number][]) {
@@ -63,16 +83,20 @@ export function aiPlanner(style: AiStyle, memory?: OpponentMemory): Planner {
         }
         r -= w
       }
-      // Wo hat der Gegner zuletzt gestapelt? Dort lieber nicht hin.
-      const stacks = ctx.history.filter((h) => h.tIdx === ctx.self && h.plans[1 - ctx.self].tactic === 'stack')
-      let ziel: Sliders['ziel'] = 'offen'
-      if (stacks.length && rng.chance(s.adapt * 0.6)) {
-        const last = stacks[stacks.length - 1]
-        const stackedAt = last.events.find((e) => e.type === 'stack')
-        if (stackedAt && stackedAt.type === 'stack') ziel = stackedAt.site === 'A' ? 'B' : 'A'
-      }
+      // Gewohnheit: der Lieblingsplatz
+      let ziel: Sliders['ziel'] = rng.chance(s.attackPref.p) ? s.attackPref.site : 'offen'
+      // Erst wenn der Gegner zweimal am selben Platz gestapelt hat, weichen sie aus
+      const seen = ctx.history
+        .filter((h) => h.tIdx === ctx.self)
+        .slice(-3)
+        .flatMap((h) => h.events.filter((e) => e.type === 'stack'))
+        .map((e) => (e.type === 'stack' ? e.site : 'A'))
+      for (const site of ['A', 'B'] as Site[])
+        if (seen.filter((x) => x === site).length >= 2 && rng.chance(s.adapt)) ziel = site === 'A' ? 'B' : 'A'
       return { tactic, sliders: { tempo: s.tempo, ziel, aggressivitaet: s.aggr, granaten: s.gran } }
     }
+
+    if (keep) return last.plans[ctx.self]
 
     // Verteidigung: Wohin greift der Gegner meistens an?
     const count: Record<Site, number> = { A: memory?.A ?? 0, B: memory?.B ?? 0 }
@@ -87,7 +111,7 @@ export function aiPlanner(style: AiStyle, memory?: OpponentMemory): Planner {
     const rushShare = total ? rushes / total : 0
     const aggr: Level = total >= 4 && rushShare > 0.4 && rng.chance(Math.min(0.9, rushShare * s.adapt * 1.3)) ? 2 : s.defAggr
     if (rng.chance(stackChance)) {
-      return { tactic: 'stack', sliders: { tempo: 1, ziel: total ? favourite : 'offen', aggressivitaet: aggr, granaten: s.gran } }
+      return { tactic: 'stack', sliders: { tempo: 1, ziel: total >= 2 ? favourite : s.stackPref, aggressivitaet: aggr, granaten: s.gran } }
     }
     return { tactic: 'standard', sliders: { tempo: 1, ziel: 'offen', aggressivitaet: aggr, granaten: s.gran } }
   }

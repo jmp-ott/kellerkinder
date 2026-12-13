@@ -89,7 +89,8 @@ const randomMix: Planner = (ctx) => {
  * Gegnerbericht), reagiert erst nach zwei Beobachtungen und lässt in 15 % der Runden alles beim Alten.
  */
 function reactive(memory?: OpponentMemory, error = 0.15): Planner {
-  const tactics: AttackTactic[] = ['default', 'rush', 'split']
+  // Nach zwei verlorenen Runden wechseln, aber nicht auf Rush: der ist gegen wache Verteidiger zu riskant
+  const tactics: AttackTactic[] = ['default', 'split']
   let idx = 0
   let lastT: SidePlan | null = null
   let lastCT: SidePlan | null = null
@@ -105,21 +106,21 @@ function reactive(memory?: OpponentMemory, error = 0.15): Planner {
         const total = memory.A + memory.B
         if (total >= 2 && Math.max(memory.A, memory.B) / total >= 0.6) ziel = memory.A >= memory.B ? 'B' : 'A'
       }
-      const stacks = recent.flatMap((h) => h.events.filter((e) => e.type === 'stack' && e.team !== me)) as { site: Site }[]
-      if (stacks.length >= 2) ziel = stacks[stacks.length - 1].site === 'A' ? 'B' : 'A'
+      // Teams bleiben bei ihrer Aufstellung: Hat der Gegner letzte Runde gestapelt, geht es auf den anderen Platz
+      const lastStack = recent.slice(-1).flatMap((h) => h.events.filter((e) => e.type === 'stack' && e.team !== me)) as { site: Site }[]
+      if (lastStack.length) ziel = lastStack[0].site === 'A' ? 'B' : 'A'
       const last2 = recent.slice(-2)
-      if (stacks.length < 2 && last2.length === 2 && last2.every((h) => h.winner !== me)) idx = (idx + 1) % tactics.length
+      if (!lastStack.length && last2.length === 2 && last2.every((h) => h.winner !== me)) idx = (idx + 1) % tactics.length
       lastT = attackPlan({ tactic: tactics[idx], ziel })
       return lastT
     }
     if (lastCT && ctx.rng.chance(error)) return lastCT
     const theirs = ctx.history.filter((h) => h.tIdx !== me).slice(-4)
-    const count: Record<Site, number> = { A: 0, B: 0 }
-    for (const h of theirs) count[h.tTarget]++
-    const rushes = theirs.slice(-3).filter((h) => h.events.some((e) => e.type === 'execute' && e.tactic === 'rush')).length
+    const rushes = theirs.slice(-2).filter((h) => h.events.some((e) => e.type === 'execute' && e.tactic === 'rush')).length
     let plan: SidePlan = DEF_STD
-    if (theirs.length >= 3 && Math.max(count.A, count.B) >= 3)
-      plan = { tactic: 'stack', sliders: { ...SLIDERS_DEFAULT, ziel: count.A >= count.B ? 'A' : 'B' } }
+    // Zweimal hintereinander derselbe Platz: dort stapeln
+    const l2 = theirs.slice(-2)
+    if (l2.length === 2 && l2[0].tTarget === l2[1].tTarget) plan = { tactic: 'stack', sliders: { ...SLIDERS_DEFAULT, ziel: l2[1].tTarget } }
     if (rushes >= 2) plan = { ...plan, sliders: { ...plan.sliders, aggressivitaet: 2 } }
     lastCT = plan
     return plan

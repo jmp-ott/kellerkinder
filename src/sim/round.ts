@@ -33,10 +33,13 @@ export const TUNING = {
   resolvePerTick: 0.55,
   /** Wer im Rush rennt, trifft schlechter */
   rushRun: 0.9,
+  /** Wie gut der Angreifer zu Rundenbeginn und beim späten Default die Verteidigung liest */
+  readStart: 0.1,
+  readLate: 0.1,
   /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
-  aggrVsRush: 1.5,
+  aggrVsRush: 4.5,
   /** ... stehen aber gegen langsame Angriffe offen */
-  aggrExposed: 0.4,
+  aggrExposed: 0,
 }
 
 export interface TeamInRound {
@@ -173,10 +176,11 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
   let spotsByRole: Record<string, string>
   if (cPlan.tactic === 'stack') {
     stackSite = cPlan.sliders.ziel === 'offen' ? (rng.chance(0.5) ? 'A' : 'B') : cPlan.sliders.ziel
+    // Drei auf dem gestapelten Platz, zwei auf dem anderen: Die Mitte bleibt dafür offen
     spotsByRole =
       stackSite === 'A'
-        ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'MID', lurker: 'B1' }
-        : { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'MID', igl: 'A1' }
+        ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'B2', lurker: 'B1' }
+        : { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'A2', igl: 'A1' }
   } else {
     spotsByRole = { entry: 'A1', igl: 'A2', awp: 'MID', support: 'B1', lurker: 'B2' }
   }
@@ -201,7 +205,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     : 'default'
   const tempo = tPlan.sliders.tempo
   const igl = byRole(ts, 'igl')
-  const iglRead = 0.35 + igl.p.attrs.spielverstaendnis / 40
+  // Zu Rundenbeginn weiß der Angreifer wenig: ein Rush liest gar nicht, sonst nur grobe Infos aus der Mitte
+  const iglRead = tactic === 'rush' ? 0 : TUNING.readStart + igl.p.attrs.spielverstaendnis / 100
 
   const ctNear = (s: Site) => cts.filter((a) => a.alive && a.spot?.site === s).length
   const readTarget = (q: number): Site => {
@@ -273,7 +278,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       })
     }
     at(execTime, () => {
-      if (tactic === 'default' && tPlan.sliders.ziel === 'offen') target = readTarget(0.5 + igl.p.attrs.spielverstaendnis / 40)
+      if (tactic === 'default' && tPlan.sliders.ziel === 'offen') target = readTarget(TUNING.readLate + igl.p.attrs.spielverstaendnis / 40)
       events.push({ t: execTime, type: 'execute', team: tIdx, tactic, site: target })
       for (const a of ts) {
         if (!a.alive) continue
