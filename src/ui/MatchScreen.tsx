@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { aiEinstudiert, aiPlanner, type OpponentMemory } from '../sim/ai'
 import { DEFAULT_RULES, HALF, Match, TIMEOUTS } from '../sim/match'
 import { analyzeTimeout, type Situation, type TimeoutOption } from '../sim/timeout'
-import { practiceFromMatch } from '../sim/practice'
+import { practiceBook, practiceFromMatch } from '../sim/practice'
 import type { Training } from '../sim/debrief'
 import { BOMB_TIME } from '../sim/round'
-import { REASON_TEXT, WEAPON_NAME, clock, eventText } from '../sim/texts'
+import { REASON_TEXT, TACTIC_NAME, WEAPON_NAME, clock, eventText } from '../sim/texts'
 import type { RoundEvent, RoundLog, Team } from '../sim/types'
 import { MapView, type Shot } from '../viewer/MapView'
 import { SPEED_RATE, frameAt, paceAt, scoreBefore, type FrameState, type Speed } from '../viewer/playback'
-import { plannerFor, type TacticSettings } from '../state/tactics'
+import { applyMain, plannerFor, type TacticSettings } from '../state/tactics'
 import Crest from './Crest'
 import DebriefScreen from './DebriefScreen'
 import TacticsScreen from './TacticsScreen'
@@ -134,8 +134,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
         } else if (s.match.finished) {
           state.current = { ...state.current, phase: 'result' }
           setPhase('result')
-        }
-        else {
+        } else {
           t.current = 0
           const next = s.match.playRound()
           state.current = { ...state.current, round: next, phase: 'live' }
@@ -173,7 +172,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
 
   const applyHalftime = () => {
     match.setPlan(0, plannerFor(draft), draft.buyRules)
-    onSettings({ ...settings, attack: draft.attack, defense: draft.defense, buyRules: draft.buyRules })
+    onSettings({ ...settings, attack: draft.attack, defense: draft.defense, buyRules: draft.buyRules, book: draft.book, picked: draft.picked })
     resume()
   }
 
@@ -182,34 +181,38 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
   useEffect(() => {
     if (phase !== 'result' || practiced.current) return
     practiced.current = true
-    onSettings({ ...settings, einstudiert: practiceFromMatch(settings.einstudiert, match.rounds, 0) })
+    onSettings(
+      applyMain({ ...settings, einstudiert: practiceFromMatch(settings.einstudiert, match.rounds, 0), book: practiceBook(settings.book, match.rounds, 0) }),
+    )
     onPlayed(match)
   }, [phase, match, settings, onSettings, onPlayed])
 
   if (phase === 'result') return <DebriefScreen match={match} teams={teams} settings={settings} onTrain={onTrain} onExit={onExit} />
   // Als Ebene über dem Match, damit die Map erhalten bleibt
   const editor = halftime === 'edit' && (
+    <div
+      className="bg-bg fixed inset-0 z-20 mx-auto flex max-w-[430px] flex-col overflow-y-auto px-4"
+      style={{ paddingTop: 'max(env(safe-area-inset-top), 20px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 16px) + 76px)' }}
+    >
+      <div className="label">
+        Halbzeit · {match.score[0]}:{match.score[1]}
+      </div>
+      <h1 className="font-cond mt-1 mb-4 text-[34px] leading-none font-extrabold">Taktik ändern</h1>
+      <TacticsScreen settings={draft} onChange={setDraft} opponent={opponent} halftime />
       <div
-        className="bg-bg fixed inset-0 z-20 mx-auto flex max-w-[430px] flex-col overflow-y-auto px-4"
-        style={{ paddingTop: 'max(env(safe-area-inset-top), 20px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 16px) + 76px)' }}
+        className="fixed inset-x-0 bottom-0 border-t border-[#2A2A2E] bg-[#0A0A0B]/95 px-4 pt-3 backdrop-blur"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
-        <div className="label">Halbzeit · {match.score[0]}:{match.score[1]}</div>
-        <h1 className="font-cond mt-1 mb-4 text-[34px] leading-none font-extrabold">Taktik ändern</h1>
-        <TacticsScreen settings={draft} onChange={setDraft} opponent={opponent} halftime />
-        <div
-          className="fixed inset-x-0 bottom-0 border-t border-[#2A2A2E] bg-[#0A0A0B]/95 px-4 pt-3 backdrop-blur"
-          style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
-        >
-          <div className="mx-auto flex max-w-[430px] gap-2">
-            <button onClick={() => setHalftime('wait')} className="border-line-strong h-12 flex-1 rounded-[10px] border text-[15px] font-semibold">
-              Abbrechen
-            </button>
-            <button onClick={applyHalftime} className="bg-own font-cond h-12 flex-[2] rounded-[10px] text-[18px] font-extrabold text-[#0A0A0B] uppercase">
-              Übernehmen
-            </button>
-          </div>
+        <div className="mx-auto flex max-w-[430px] gap-2">
+          <button onClick={() => setHalftime('wait')} className="border-line-strong h-12 flex-1 rounded-[10px] border text-[15px] font-semibold">
+            Abbrechen
+          </button>
+          <button onClick={applyHalftime} className="bg-own font-cond h-12 flex-[2] rounded-[10px] text-[18px] font-extrabold text-[#0A0A0B] uppercase">
+            Übernehmen
+          </button>
         </div>
       </div>
+    </div>
   )
   if (!round) return <main className="bg-bg h-full" />
 
@@ -236,7 +239,10 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
               <Crest team={teams[0].id} />
               <span className="font-cond text-[18px] font-extrabold tracking-[0.03em]">{teams[0].short}</span>
             </div>
-            <span className="text-own text-[13px] font-bold">{money(cash(0))}<span className="text-ink-3 ml-[6px] text-[11px] font-semibold tracking-[0.08em] uppercase">{BUY_LABEL[round.buys[0]]}</span></span>
+            <span className="text-own text-[13px] font-bold">
+              {money(cash(0))}
+              <span className="text-ink-3 ml-[6px] text-[11px] font-semibold tracking-[0.08em] uppercase">{BUY_LABEL[round.buys[0]]}</span>
+            </span>
           </div>
           <div className="flex flex-col items-center">
             <div className="font-cond text-[42px] leading-none font-extrabold">
@@ -253,7 +259,10 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
               <span className="font-cond text-[18px] font-extrabold tracking-[0.03em]">{teams[1].short}</span>
               <Crest team={teams[1].id} />
             </div>
-            <span className="text-enemy text-[13px] font-bold"><span className="text-ink-3 mr-[6px] text-[11px] font-semibold tracking-[0.08em] uppercase">{BUY_LABEL[round.buys[1]]}</span>{money(cash(1))}</span>
+            <span className="text-enemy text-[13px] font-bold">
+              <span className="text-ink-3 mr-[6px] text-[11px] font-semibold tracking-[0.08em] uppercase">{BUY_LABEL[round.buys[1]]}</span>
+              {money(cash(1))}
+            </span>
           </div>
         </div>
         <div className="mt-3 flex h-[6px] items-center gap-[3px]">
@@ -309,6 +318,10 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
           </div>
         )}
       </section>
+      <div className="-mt-1 flex min-h-[18px] items-center gap-2 px-1 text-[13px]">
+        <span className="label">{round.tIdx === 0 ? 'Angriff' : 'Verteidigung'}</span>
+        <span className="text-own font-bold">{planName(round)}</span>
+      </div>
 
       {/* Steuerung */}
       <section className="flex flex-col gap-2">
@@ -330,11 +343,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
           </button>
           <div className="border-line bg-surface grid flex-1 grid-cols-3 gap-[3px] rounded-[10px] border p-[3px]">
             {([1, 2, 5] as Speed[]).map((s) => (
-              <button
-                key={s}
-                onClick={() => setSpeed(s)}
-                className={`rounded-[7px] text-[14px] font-bold ${s === speed ? 'bg-ink text-bg' : 'text-ink-2'}`}
-              >
+              <button key={s} onClick={() => setSpeed(s)} className={`rounded-[7px] text-[14px] font-bold ${s === speed ? 'bg-ink text-bg' : 'text-ink-2'}`}>
                 x{s}
               </button>
             ))}
@@ -461,6 +470,15 @@ function richText(e: RoundEvent, teams: [Team, Team]): ReactNode {
       {e.trade ? ' · Trade' : ''}
     </>
   )
+}
+
+/** Was Nordwind in dieser Runde spielt, etwa „Rush B“ oder „Stack auf A“ */
+function planName(r: RoundLog): string {
+  const p = r.plans[0]
+  if (r.tIdx === 0) return p.setup?.name ?? TACTIC_NAME[p.tactic]
+  if (p.tactic !== 'stack') return 'Standard'
+  const e = r.events.find((x) => x.type === 'stack')
+  return `Stack auf ${e && e.type === 'stack' ? e.site : p.sliders.ziel}`
 }
 
 function feed(rounds: RoundLog[], current: RoundLog, t: number, done: boolean, teams: [Team, Team]): FeedItem[] {

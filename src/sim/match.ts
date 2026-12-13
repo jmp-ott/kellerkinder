@@ -227,7 +227,7 @@ export class Match {
         plan: plans[i],
         equip,
         form: this.form,
-        einstudiert: this.cfg.einstudiert[i][plans[i].tactic] ?? 50,
+        einstudiert: plans[i].setup?.einst ?? this.cfg.einstudiert[i][plans[i].tactic] ?? 50,
       })) as Parameters<typeof simulateRound>[0]['teams'],
     })
 

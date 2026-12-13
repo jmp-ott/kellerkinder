@@ -1,3 +1,4 @@
+import { classify } from './sim/setup'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import type { Training } from './sim/debrief'
 import type { Match } from './sim/match'
@@ -81,6 +82,8 @@ export default function App() {
           ...settings.einstudiert,
           [t.tactic]: Math.min(100, settings.einstudiert[t.tactic] + GROWTH.tactic),
         },
+        // Training einer Angriffstaktik übt auch die Setups im Buch, die so spielen
+        book: settings.book.map((b) => (classify(b) === t.tactic ? { ...b, einst: Math.min(100, (b.einst ?? 0) + GROWTH.tactic) } : b)),
       })
     else
       setSettings({

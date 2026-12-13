@@ -1,5 +1,7 @@
 // Grundtypen der Simulation. Kein React, kein PixiJS.
 
+import type { AttackSetup } from './setup'
+
 export type Side = 'T' | 'CT'
 export type Site = 'A' | 'B'
 export type Role = 'igl' | 'awp' | 'entry' | 'support' | 'lurker'
@@ -53,6 +55,8 @@ export interface Sliders {
 export interface SidePlan {
   tactic: TacticId
   sliders: Sliders
+  /** Eigenes Setup aus dem Taktikbuch, nur im Angriff */
+  setup?: AttackSetup
 }
 
 export interface BuyRules {

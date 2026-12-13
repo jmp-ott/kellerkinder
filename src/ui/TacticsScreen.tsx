@@ -1,14 +1,10 @@
 import { useState, type ReactNode } from 'react'
+import { NEW_EINST, classify, describe, einstAfterEdit, type AttackSetup } from '../sim/setup'
+import { NORDWIND } from '../sim/teams'
 import { TACTIC_NAME } from '../sim/texts'
-import type { AttackTactic, DefenseTactic, Level, Sliders, Target, Team } from '../sim/types'
-import { analystNote, predictability, type History, type TacticSettings } from '../state/tactics'
-
-const ATTACK: { id: AttackTactic; text: string }[] = [
-  { id: 'rush', text: 'Alle schnell auf einen Bombenplatz' },
-  { id: 'default', text: 'Verteilt Infos sammeln, spät entscheiden' },
-  { id: 'split', text: 'Aus zwei Richtungen auf einen Platz' },
-  { id: 'fake', text: 'Druck auf den einen Platz, Angriff auf den anderen' },
-]
+import type { DefenseTactic, Level, Sliders, Target, Team } from '../sim/types'
+import { MAX_PICKED, analystNote, applyMain, predictability, type History, type TacticSettings } from '../state/tactics'
+import PlaybookEditor from './PlaybookEditor'
 
 const DEFENSE: { id: DefenseTactic; text: string }[] = [
   { id: 'standard', text: 'Ausgewogen auf beide Plätze verteilt' },
@@ -47,9 +43,7 @@ export default function TacticsScreen({ settings, onChange, opponent, halftime, 
               <button
                 key={m}
                 disabled={i > 0}
-                className={`relative h-11 rounded-[10px] text-[15px] font-semibold ${
-                  i === 0 ? 'bg-ink text-bg' : 'border-line-strong text-ink-3 border'
-                }`}
+                className={`relative h-11 rounded-[10px] text-[15px] font-semibold ${i === 0 ? 'bg-ink text-bg' : 'border-line-strong text-ink-3 border'}`}
               >
                 {m}
                 {i > 0 && <span className="text-ink-3 absolute -top-2 right-1 rounded-full bg-[#0A0A0B] px-1 text-[9px] tracking-wider uppercase">bald</span>}
@@ -71,9 +65,11 @@ export default function TacticsScreen({ settings, onChange, opponent, halftime, 
         ))}
       </div>
 
-      <div className="label mt-6">Grundtaktik</div>
+      {side === 'attack' && <Book settings={settings} onChange={onChange} />}
+
+      {side === 'defense' && <div className="label mt-6">Grundtaktik</div>}
       <div className="mt-2 grid grid-cols-2 gap-[10px]">
-        {(side === 'attack' ? ATTACK : DEFENSE).map((t) => {
+        {(side === 'attack' ? [] : DEFENSE).map((t) => {
           const sel = plan.tactic === t.id
           const pct = settings.einstudiert[t.id]
           return (
@@ -98,12 +94,9 @@ export default function TacticsScreen({ settings, onChange, opponent, halftime, 
       </div>
 
       <div className="label mt-6">Feineinstellung</div>
-      {side === 'attack' && (
-        <Segment label="Tempo" options={['Langsam', 'Normal', 'Schnell']} value={plan.sliders.tempo} onPick={(i) => setSliders({ tempo: i as Level })} />
-      )}
-      {(side === 'attack' || plan.tactic === 'stack') && (
+      {side === 'defense' && plan.tactic === 'stack' && (
         <Segment
-          label={side === 'attack' ? 'Ziel' : 'Stack auf'}
+          label="Stack auf"
           options={['A', 'Offen', 'B']}
           value={(['A', 'offen', 'B'] as Target[]).indexOf(plan.sliders.ziel)}
           onPick={(i) => setSliders({ ziel: (['A', 'offen', 'B'] as Target[])[i] })}
@@ -183,7 +176,12 @@ function Segment({ label, options, value, onPick }: { label: string; options: st
 
 function Toggle({ label, on, onFlip }: { label: string; on: boolean; onFlip: (v: boolean) => void }) {
   return (
-    <button onClick={() => onFlip(!on)} role="switch" aria-checked={on} className="border-line flex min-h-[54px] w-full items-center justify-between gap-3 border-t text-left">
+    <button
+      onClick={() => onFlip(!on)}
+      role="switch"
+      aria-checked={on}
+      className="border-line flex min-h-[54px] w-full items-center justify-between gap-3 border-t text-left"
+    >
       <span className="text-[15px]">{label}</span>
       <span className={`flex h-7 w-12 flex-none items-center rounded-full p-[3px] ${on ? 'bg-own justify-end' : 'bg-line-strong justify-start'}`}>
         <span className="h-[22px] w-[22px] rounded-full bg-[#F2F2F2]" />
@@ -206,5 +204,99 @@ function Analyst({ children }: { children: ReactNode }) {
         <div className="mt-1">{children}</div>
       </div>
     </section>
+  )
+}
+
+/** Das Taktikbuch: alle Angriffe, bis zu drei fürs Match, der erste ist der Hauptplan */
+function Book({ settings, onChange }: { settings: TacticSettings; onChange: (s: TacticSettings) => void }) {
+  const [editing, setEditing] = useState<{ setup: AttackSetup; isNew: boolean } | null>(null)
+  const { book, picked } = settings
+  const update = (patch: Partial<TacticSettings>) => onChange(applyMain({ ...settings, ...patch }))
+  const toggle = (id: string) => {
+    if (picked.includes(id)) {
+      if (picked.length > 1) update({ picked: picked.filter((p) => p !== id) })
+    } else if (picked.length < MAX_PICKED) update({ picked: [...picked, id] })
+  }
+  const makeMain = (id: string) => update({ picked: [id, ...picked.filter((p) => p !== id)] })
+  const save = (s: AttackSetup) => {
+    const before = book.find((b) => b.id === s.id)
+    const exists = !!before
+    s = { ...s, einst: before ? einstAfterEdit(before, s) : NEW_EINST }
+    const nextBook = exists ? book.map((b) => (b.id === s.id ? s : b)) : [...book, s]
+    update({ book: nextBook, picked: exists || picked.length >= MAX_PICKED ? picked : [...picked, s.id] })
+    setEditing(null)
+  }
+  const remove = (id: string) => {
+    const nextBook = book.filter((b) => b.id !== id)
+    const nextPicked = picked.filter((p) => p !== id)
+    update({ book: nextBook, picked: nextPicked.length ? nextPicked : [nextBook[0].id] })
+    setEditing(null)
+  }
+  const fresh = () => {
+    const base = book.find((b) => b.id === picked[0]) ?? book[0]
+    setEditing({ setup: { ...base, id: `eigen-${Date.now().toString(36)}`, name: 'Neues Setup' }, isNew: true })
+  }
+
+  return (
+    <>
+      <div className="mt-6 flex items-end justify-between">
+        <span className="label">Taktikbuch</span>
+        <span className="text-ink-3 text-[13px]">
+          {picked.length} von {MAX_PICKED} fürs Match
+        </span>
+      </div>
+      <p className="text-ink-3 mt-1 text-[13px] leading-snug">
+        Tippe ein Setup an, um es mitzunehmen. mrtz spielt den Hauptplan und wechselt, wenn es nicht läuft.
+      </p>
+      <div className="mt-2 flex flex-col gap-2">
+        {book.map((b) => {
+          const i = picked.indexOf(b.id)
+          const pct = b.einst ?? settings.einstudiert[classify(b)]
+          return (
+            <div
+              key={b.id}
+              className="bg-surface flex items-stretch rounded-[14px]"
+              style={{ border: i === 0 ? '2px solid #FF6B1A' : i > 0 ? '2px solid #C9C9CF' : '1px solid #2A2A2E', margin: i >= 0 ? 0 : 1 }}
+            >
+              <button onClick={() => toggle(b.id)} className="flex-1 p-[12px] text-left">
+                <span className="flex items-center gap-2">
+                  <span className="font-cond text-[22px] leading-none font-bold">{b.name}</span>
+                  {i === 0 && (
+                    <span className="bg-own rounded-full px-2 py-[1px] text-[11px] font-bold tracking-wider text-[#0A0A0B] uppercase">Hauptplan</span>
+                  )}
+                  {i > 0 && <span className="bg-ink text-bg rounded-full px-2 py-[1px] text-[11px] font-bold tracking-wider uppercase">Dabei</span>}
+                </span>
+                <span className="text-ink-3 mt-1 block text-[13px]">{describe(b)}</span>
+                <span className="text-ink-3 mt-1 block text-[12px]">
+                  {TACTIC_NAME[classify(b)]} · einstudiert {pct} %
+                </span>
+              </button>
+              <div className="flex flex-col justify-center gap-1 pr-2">
+                {i > 0 && (
+                  <button onClick={() => makeMain(b.id)} className="text-own h-9 px-2 text-[13px] font-semibold">
+                    Hauptplan
+                  </button>
+                )}
+                <button onClick={() => setEditing({ setup: b, isNew: false })} className="text-ink-2 h-9 px-2 text-[13px] font-semibold">
+                  Bearbeiten
+                </button>
+              </div>
+            </div>
+          )
+        })}
+        <button onClick={fresh} className="border-line-strong text-ink-2 h-12 rounded-[14px] border border-dashed text-[15px] font-semibold">
+          + Neues Setup
+        </button>
+      </div>
+      {editing && (
+        <PlaybookEditor
+          setup={editing.setup}
+          players={NORDWIND.players}
+          onSave={save}
+          onDelete={!editing.isNew && book.length > 1 ? () => remove(editing.setup.id) : undefined}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
   )
 }

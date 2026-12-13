@@ -91,6 +91,23 @@ Ergebnis (Details in `MESSUNG.md`, Abschnitt „Nach der Reparatur“):
 
 Erkenntnis: Der Ingame-Leader liest vieles schon selbst in der Runde. Coach-Entscheidungen müssen Dinge sein, die er nicht kann: Vorbereitung auf Gewohnheiten, Aufstellung und Rollen, Timeouts mit echter Wirkung.
 
+## Taktikbuch (seit 14.12.2026)
+
+Anlass: Im Test waren die Matches langweilig, der eigene Einfluss zu klein und vier feste Angriffe zu wenig.
+
+Gebaut (erster Versuch, nur Angriff):
+- Jeder Angriff im Buch hat für jeden Spieler einen Weg (A über Kaimauer, A über die Brücke, B über Lagerweg, B über die Mitte) und eine Aufgabe (Als Erster rein, Nachrücken, Lurken, Linie halten, Lärm machen). Dazu Ziel, Tempo und „Sofort rein“.
+- Die vier alten Taktiken sind fertige Einträge, eigene lassen sich anlegen, ändern und löschen.
+- Passung: Wer eine Aufgabe bekommt, die ihm mehr liegt als die übliche seiner Rolle, spielt besser, und umgekehrt. Ein Punkt im Editor zeigt das (grün, gelb, rot).
+- Zange: Angreifer aus zwei Richtungen überfordern die Verteidiger. Die AWP ist im Laufen schwach.
+- Jedes Setup hat seinen eigenen Wert für „einstudiert“. Neue Setups starten bei 30 %, jede Änderung an einem Spieler kostet 10 Punkte. Spielpraxis und Training heben den Wert.
+- Bis zu drei Setups gehen mit ins Match, das erste ist der Hauptplan. mrtz wechselt nach zwei verlorenen Runden in Folge auf das nächste.
+- Im Match steht unter der Karte, was gerade gespielt wird. Nach dem Match zeigt die Auswertung pro Setup die Bilanz, gewonnene Eröffnungsduelle und den besten Spieler.
+
+Gemessen (im Labor, gegen Standard-Verteidigung): Auf B gewinnt eine Zange aus zwei Richtungen 74 % der Runden, alle durch die Mitte 58 %, mit zwei Lurkern 60 %. Ein schwacher Spieler als Erster kostet etwa 5 Punkte. Nordwind gewinnt über die Saison wieder etwa die Hälfte.
+
+Offen: Die Verteidigung genauso (Spieler auf Plätze stellen), Timeout-Vorschlag „Ab jetzt Setup X“, Platz A ist mit jedem Setup deutlich schwerer als B.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:
