@@ -101,7 +101,28 @@ export interface RoundLog {
   planted: Site | null
   events: RoundEvent[]
   frames: Frame[]
+  /** Timeouts vor dieser Runde */
+  timeouts?: TimeoutNote[]
   /** Spielstand nach der Runde */
   score: [number, number]
   duration: number
+}
+
+/** Was ein Timeout bewirkt */
+export interface TimeoutEffect {
+  /** Neuer Plan bis zur Halbzeit oder zum Ende */
+  attack?: SidePlan
+  defense?: SidePlan
+  /** Abweichung vom Kaufplan nur in der nächsten Runde */
+  buy?: 'eco' | 'force'
+  /** Diesem Spieler bist du gefolgt: er spielt etwas besser */
+  follow?: string
+  /** Diese Spieler wurden übergangen: sie spielen etwas schlechter */
+  snub?: string[]
+}
+
+export interface TimeoutNote {
+  team: 0 | 1
+  /** Kurzer Satz für die Ereignisse, etwa „Ihr folgt mrtz“ */
+  text: string
 }

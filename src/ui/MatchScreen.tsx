@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { aiEinstudiert, aiPlanner } from '../sim/ai'
-import { DEFAULT_RULES, HALF, Match } from '../sim/match'
+import { DEFAULT_RULES, HALF, Match, TIMEOUTS } from '../sim/match'
+import { analyzeTimeout, type Situation, type TimeoutOption } from '../sim/timeout'
 import { practiceFromMatch } from '../sim/practice'
 import { BOMB_TIME } from '../sim/round'
 import { NORDWIND } from '../sim/teams'
@@ -11,6 +12,7 @@ import { SPEED_RATE, frameAt, paceAt, scoreBefore, type FrameState, type Speed }
 import { plannerFor, type TacticSettings } from '../state/tactics'
 import Crest from './Crest'
 import TacticsScreen from './TacticsScreen'
+import TimeoutScreen from './TimeoutScreen'
 
 const TRAIL_SECONDS = 6
 const SHOT_SECONDS = 0.8
@@ -25,6 +27,7 @@ function newMatch(opp: Team, s: TacticSettings) {
     planners: [plannerFor(s), aiPlanner(opp.style!)],
     buyRules: [s.buyRules, DEFAULT_RULES],
     einstudiert: [s.einstudiert, aiEinstudiert(opp.style!)],
+    autoTimeout: [false, true],
   })
 }
 
@@ -52,6 +55,9 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
   // Halbzeit: das Match wartet, bis du weiterdrückst
   const [halftime, setHalftime] = useState<'off' | 'wait' | 'edit'>('off')
   const [draft, setDraft] = useState(settings)
+  // Timeout: angefordert während der Runde, offen nach der Runde
+  const [timeoutReq, setTimeoutReq] = useState(false)
+  const [situation, setSituation] = useState<Situation | null>(null)
   const [round, setRound] = useState<RoundLog | null>(null)
   const [phase, setPhase] = useState<Phase>('live')
   const [speed, setSpeed] = useState<Speed>(2)
@@ -59,10 +65,10 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
   const [now, setNow] = useState(0)
 
   const t = useRef(0)
-  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false })
+  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false, timeoutReq })
   useEffect(() => {
-    state.current = { ...state.current, round, phase, speed, paused, match }
-  }, [round, phase, speed, paused, match])
+    state.current = { ...state.current, round, phase, speed, paused, match, timeoutReq }
+  }, [round, phase, speed, paused, match, timeoutReq])
 
   const mapBox = useRef<HTMLDivElement>(null)
   const view = useRef<MapView | null>(null)
@@ -110,7 +116,11 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
         }
         drawMap(view.current, r, t.current, f, pace.clutch, ids, letters)
       } else if (s.phase === 'banner' && !s.paused && now >= s.bannerUntil && !s.holdHalf) {
-        if (r?.number === HALF && !s.match.finished && !s.halfDone) {
+        if (s.timeoutReq && !s.match.finished) {
+          state.current = { ...state.current, holdHalf: true, timeoutReq: false }
+          setTimeoutReq(false)
+          setSituation(analyzeTimeout(s.match, 0))
+        } else if (r?.number === HALF && !s.match.finished && !s.halfDone) {
           state.current = { ...state.current, holdHalf: true, halfDone: true }
           setHalftime('wait')
         } else if (s.match.finished) {
@@ -140,6 +150,12 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
     match.playAll()
     setHalftime('off')
     setPhase('result')
+  }
+
+  const chooseTimeout = (o: TimeoutOption) => {
+    match.takeTimeout(0, o.effect, o.note)
+    setSituation(null)
+    resume()
   }
 
   const resume = () => {
@@ -315,11 +331,13 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
             ))}
           </div>
           <button
-            disabled
-            title="Kommt in Schritt 5"
-            className="bg-own h-[46px] flex-none rounded-[10px] px-[14px] text-[14px] font-bold text-[#0A0A0B] disabled:opacity-45"
+            disabled={match.timeoutsLeft[0] <= 0 || match.finished}
+            onClick={() => setTimeoutReq(!timeoutReq)}
+            className={`h-[46px] flex-none rounded-[10px] px-[14px] text-[14px] font-bold disabled:opacity-45 ${
+              timeoutReq ? 'border-own text-own border-2' : 'bg-own text-[#0A0A0B]'
+            }`}
           >
-            Timeout · 2
+            {timeoutReq ? 'Nach der Runde' : `Timeout · ${match.timeoutsLeft[0]}`}
           </button>
         </div>
         <button onClick={skip} className="border-line-strong text-ink h-11 rounded-[10px] border text-[14px] font-semibold">
@@ -371,6 +389,17 @@ function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & 
         ))}
       </section>
       {editor}
+      {situation && (
+        <TimeoutScreen
+          situation={situation}
+          teams={teams}
+          score={match.score}
+          nextRound={match.nextRound}
+          index={TIMEOUTS - match.timeoutsLeft[0] + 1}
+          total={TIMEOUTS}
+          onPick={chooseTimeout}
+        />
+      )}
     </main>
   )
 }
@@ -430,6 +459,13 @@ function feed(rounds: RoundLog[], current: RoundLog, t: number, done: boolean, t
   for (const r of rounds) {
     if (r.number > current.number) break
     const isNow = r.number === current.number
+    r.timeouts?.forEach((n, i) =>
+      items.push({
+        key: `${r.number}-to${i}`,
+        when: `R${r.number}`,
+        text: <span className={n.team === 0 ? 'text-own' : 'text-enemy'}>{n.text}</span>,
+      }),
+    )
     r.events.forEach((e, i) => {
       if (isNow && e.t > t) return
       items.push({ key: `${r.number}-${i}`, when: `R${r.number} · ${clock(e.t)}`, text: richText(e, teams) })

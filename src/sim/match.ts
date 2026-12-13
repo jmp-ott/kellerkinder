@@ -3,7 +3,8 @@
 import { ECON, decideBuy, lossBonus } from './economy'
 import { createRng, type Rng } from './rng'
 import { simulateRound } from './round'
-import type { BuyRules, BuyType, Equip, RoundLog, Side, SidePlan, TacticId, Team } from './types'
+import { analyzeTimeout } from './timeout'
+import type { BuyRules, BuyType, Equip, RoundLog, Side, SidePlan, TacticId, Team, TimeoutEffect, TimeoutNote } from './types'
 
 export const WIN_ROUNDS = 13
 export const MAX_ROUNDS = 24
@@ -27,7 +28,13 @@ export interface MatchConfig {
   planners: [Planner, Planner]
   buyRules: [BuyRules, BuyRules]
   einstudiert: [Partial<Record<TacticId, number>>, Partial<Record<TacticId, number>>]
+  /** Nimmt dieses Team selbst Timeouts? (für KI-Teams) */
+  autoTimeout?: [boolean, boolean]
 }
+
+export const TIMEOUTS = 2
+/** So stark wirkt die Stimmung nach einem Timeout, in Wertepunkten */
+export const MOOD = { follow: 0.8, snub: -0.5 }
 
 export const DEFAULT_RULES: BuyRules = { sparenUnter2000: true, forceNachPistole: true, awpNurVoll: false }
 
@@ -47,6 +54,10 @@ export class Match {
   private kept: Record<string, Equip | undefined> = {}
   private lossStreak: [number, number] = [0, 0]
   private lostPistol: [boolean, boolean] = [false, false]
+  timeoutsLeft: [number, number] = [TIMEOUTS, TIMEOUTS]
+  private override: [{ attack?: SidePlan; defense?: SidePlan }, { attack?: SidePlan; defense?: SidePlan }] = [{}, {}]
+  private buyOverride: ['eco' | 'force' | undefined, 'eco' | 'force' | undefined] = [undefined, undefined]
+  private pendingNotes: TimeoutNote[] = []
   /** Welches Team in der ersten Hälfte angreift */
   readonly firstT: 0 | 1
 
@@ -68,6 +79,41 @@ export class Match {
   setPlan(i: 0 | 1, planner: Planner, rules: BuyRules) {
     this.planners[i] = planner
     this.cfg.buyRules[i] = rules
+    this.override[i] = {}
+  }
+
+  /** Timeout nehmen: wirkt ab der nächsten Runde */
+  takeTimeout(i: 0 | 1, effect: TimeoutEffect, text: string) {
+    if (this.timeoutsLeft[i] <= 0 || this.finished) return false
+    this.timeoutsLeft[i]--
+    if (effect.attack) this.override[i].attack = effect.attack
+    if (effect.defense) this.override[i].defense = effect.defense
+    this.buyOverride[i] = effect.buy
+    if (effect.follow) this.form[effect.follow] = (this.form[effect.follow] ?? 0) + MOOD.follow
+    for (const id of effect.snub ?? []) this.form[id] = (this.form[id] ?? 0) + MOOD.snub
+    this.pendingNotes.push({ team: i, text })
+    return true
+  }
+
+  /** Der Plan, den Team i in der nächsten Runde spielen würde */
+  nextPlan(i: 0 | 1): SidePlan {
+    const number = this.nextRound
+    const tIdx = this.tIdxFor(number)
+    const o = i === tIdx ? this.override[i].attack : this.override[i].defense
+    if (o && !(number === HALF + 1)) return o
+    return this.planners[i]({
+      round: number,
+      side: i === tIdx ? 'T' : 'CT',
+      self: i,
+      score: [...this.score] as [number, number],
+      history: this.rounds,
+      rng: createRng(mix(this.cfg.seed, number * 31 + i)),
+    })
+  }
+
+  /** Verlorene Runden in Folge */
+  streak(i: 0 | 1): number {
+    return this.lossStreak[i]
   }
 
   get finished(): boolean {
@@ -102,7 +148,17 @@ export class Match {
       this.kept = {}
       this.lossStreak = [0, 0]
       this.lostPistol = [false, false]
+      // Timeout-Pläne gelten nur bis zur Halbzeit
+      this.override = [{}, {}]
     }
+
+    // KI-Teams nehmen nach vier verlorenen Runden in Folge ein Timeout
+    for (const i of [0, 1] as const)
+      if (this.cfg.autoTimeout?.[i] && this.lossStreak[i] >= 4 && this.timeoutsLeft[i] === TIMEOUTS) {
+        const sit = analyzeTimeout(this, i)
+        const pick = sit.options[0]
+        this.takeTimeout(i, pick.effect, `${this.cfg.teams[i].name.split(' ')[0]} nimmt ein Timeout`)
+      }
 
     const plans = ([0, 1] as const).map((i) =>
       this.planners[i]({
@@ -114,6 +170,10 @@ export class Match {
         rng: createRng(mix(this.cfg.seed, number * 31 + i)),
       }),
     ) as [SidePlan, SidePlan]
+    for (const i of [0, 1] as const) {
+      const o = i === tIdx ? this.override[i].attack : this.override[i].defense
+      if (o) plans[i] = o
+    }
 
     const moneyBefore = { ...this.money }
     const equip: Record<string, Equip> = {}
@@ -129,7 +189,9 @@ export class Match {
         lostPistol: this.lostPistol[i],
         lossStreak: this.lossStreak[i],
         granaten: plans[i].sliders.granaten,
+        override: this.buyOverride[i],
       })
+      this.buyOverride[i] = undefined
       buys.push(b.type)
       for (const p of team.players) {
         equip[p.id] = b.equip[p.id]
@@ -183,8 +245,10 @@ export class Match {
       events: out.events,
       frames: out.frames,
       score: [...this.score] as [number, number],
+      timeouts: this.pendingNotes.length ? this.pendingNotes : undefined,
       duration: out.duration,
     }
+    this.pendingNotes = []
     this.rounds.push(log)
     return log
   }

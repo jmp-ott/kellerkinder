@@ -34,6 +34,8 @@ export interface BuyInput {
   lostPistol: boolean
   lossStreak: number
   granaten: Level
+  /** Abweichung vom Kaufplan, etwa nach einem Timeout */
+  override?: 'eco' | 'force'
 }
 
 export interface BuyResult {
@@ -75,6 +77,8 @@ export function decideBuy(input: BuyInput): BuyResult {
     const nextAvg = avg + lossBonus(input.lossStreak + 1)
     type = nextAvg >= fullCost && avg < 3200 ? 'eco' : 'force'
   } else type = 'force'
+  if (input.override === 'eco') type = 'eco'
+  if (input.override === 'force' && type === 'eco') type = 'force'
 
   const wallet: Record<string, number> = Object.fromEntries(players.map((p) => [p.id, money[p.id]]))
   if (type === 'full') {
