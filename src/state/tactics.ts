@@ -1,0 +1,91 @@
+// Deine Taktik-Einstellungen: im Browser gespeichert.
+
+import { fixedPlanner } from '../sim/ai'
+import type { Planner } from '../sim/match'
+import type { Einstudiert } from '../sim/practice'
+import type { AiStyle, AttackTactic, BuyRules, DefenseTactic, Sliders } from '../sim/types'
+
+export interface TacticSettings {
+  attack: { tactic: AttackTactic; sliders: Sliders }
+  defense: { tactic: DefenseTactic; sliders: Sliders }
+  buyRules: BuyRules
+  einstudiert: Einstudiert
+}
+
+// Startwerte wie im Entwurf 3-Taktik
+export const DEFAULT_SETTINGS: TacticSettings = {
+  attack: { tactic: 'rush', sliders: { tempo: 2, ziel: 'B', aggressivitaet: 1, granaten: 1 } },
+  defense: { tactic: 'standard', sliders: { tempo: 1, ziel: 'offen', aggressivitaet: 1, granaten: 1 } },
+  buyRules: { sparenUnter2000: true, forceNachPistole: true, awpNurVoll: false },
+  einstudiert: { rush: 90, default: 75, split: 40, fake: 20, standard: 75, stack: 60 },
+}
+
+const KEY = 'kellerkinder.taktik.v1'
+
+export function loadSettings(): TacticSettings {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return DEFAULT_SETTINGS
+    const s = JSON.parse(raw) as Partial<TacticSettings>
+    return {
+      attack: { ...DEFAULT_SETTINGS.attack, ...s.attack, sliders: { ...DEFAULT_SETTINGS.attack.sliders, ...s.attack?.sliders } },
+      defense: { ...DEFAULT_SETTINGS.defense, ...s.defense, sliders: { ...DEFAULT_SETTINGS.defense.sliders, ...s.defense?.sliders } },
+      buyRules: { ...DEFAULT_SETTINGS.buyRules, ...s.buyRules },
+      einstudiert: { ...DEFAULT_SETTINGS.einstudiert, ...s.einstudiert },
+    }
+  } catch {
+    return DEFAULT_SETTINGS
+  }
+}
+
+export function saveSettings(s: TacticSettings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s))
+  } catch {
+    // Privater Modus oder voller Speicher: dann eben nur für diese Sitzung
+  }
+}
+
+export const plannerFor = (s: TacticSettings): Planner => fixedPlanner(s.attack, s.defense)
+
+/** Kurzform für die Startseite, etwa „Rush auf B · Standard“ */
+export function summary(s: TacticSettings): string {
+  const name = { rush: 'Rush', default: 'Default', split: 'Split', fake: 'Fake' }[s.attack.tactic]
+  const ziel = s.attack.sliders.ziel === 'offen' ? 'offen' : `auf ${s.attack.sliders.ziel}`
+  const def = s.defense.tactic === 'stack' ? `Stack ${s.defense.sliders.ziel === 'offen' ? '' : `auf ${s.defense.sliders.ziel}`}`.trim() : 'Standard'
+  return `${name} ${ziel} · ${def}`
+}
+
+/**
+ * Wie leicht ihr auszurechnen seid, 0 bis 100.
+ * Bis zur Mini-Saison nur aus den Einstellungen geschätzt, danach aus euren gespielten Matches.
+ */
+export function predictability(s: TacticSettings): { value: number; level: 'Niedrig' | 'Mittel' | 'Hoch'; text: string } {
+  let v = 25
+  const fixed = s.attack.sliders.ziel !== 'offen'
+  if (fixed) v += 35
+  if (s.attack.tactic === 'rush') v += 15
+  if (s.attack.tactic === 'default') v -= 10
+  if (s.attack.tactic === 'fake') v -= 5
+  if (s.defense.tactic === 'stack' && s.defense.sliders.ziel !== 'offen') v += 10
+  v = Math.max(5, Math.min(95, v))
+  const level = v >= 60 ? 'Hoch' : v >= 35 ? 'Mittel' : 'Niedrig'
+  const text = fixed
+    ? `Jede Runde geht es auf ${s.attack.sliders.ziel}. Die Gegner merken das und stellen sich darauf ein.`
+    : 'Mit „Offen“ entscheidet mrtz in jeder Runde neu. Das ist schwer auszurechnen.'
+  return { value: v, level, text }
+}
+
+/** Ein Satz des Analysten über den Gegner */
+export function analystNote(style: AiStyle | undefined): string {
+  switch (style) {
+    case 'kraken':
+      return 'Kraken stellt gern drei Spieler auf einen Platz und merkt sich schnell, wohin ihr geht. Ein Fake kann sie auseinanderziehen.'
+    case 'rotfuchs':
+      return 'Rotfuchs rusht oft und schnell. Wer ihren Lieblingsplatz stapelt, fängt sie ab.'
+    case 'ostwall':
+      return 'Ostwall spielt langsam und verteidigt ausgewogen. Wer sie unter Zeitdruck setzt, erwischt sie oft beim Rotieren.'
+    default:
+      return 'Über diesen Gegner wissen wir noch wenig.'
+  }
+}

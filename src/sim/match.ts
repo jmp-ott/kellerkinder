@@ -64,6 +64,12 @@ export class Match {
       }
   }
 
+  /** Taktik und Kaufregeln eines Teams ändern, etwa zur Halbzeit */
+  setPlan(i: 0 | 1, planner: Planner, rules: BuyRules) {
+    this.planners[i] = planner
+    this.cfg.buyRules[i] = rules
+  }
+
   get finished(): boolean {
     return this.score[0] >= WIN_ROUNDS || this.score[1] >= WIN_ROUNDS || this.rounds.length >= MAX_ROUNDS
   }

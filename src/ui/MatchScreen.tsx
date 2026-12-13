@@ -1,45 +1,57 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { aiEinstudiert, aiPlanner, simplePlanner } from '../sim/ai'
+import { aiEinstudiert, aiPlanner } from '../sim/ai'
 import { DEFAULT_RULES, HALF, Match } from '../sim/match'
+import { practiceFromMatch } from '../sim/practice'
 import { BOMB_TIME } from '../sim/round'
 import { NORDWIND } from '../sim/teams'
 import { REASON_TEXT, WEAPON_NAME, clock, eventText } from '../sim/texts'
 import type { RoundEvent, RoundLog, Team } from '../sim/types'
 import { MapView, type Shot } from '../viewer/MapView'
 import { SPEED_RATE, frameAt, paceAt, scoreBefore, type FrameState, type Speed } from '../viewer/playback'
+import { plannerFor, type TacticSettings } from '../state/tactics'
 import Crest from './Crest'
+import TacticsScreen from './TacticsScreen'
 
-const NW_EINSTUDIERT = { rush: 90, default: 75, split: 40, fake: 20, standard: 75, stack: 60 }
 const TRAIL_SECONDS = 6
 const SHOT_SECONDS = 0.8
 const BANNER_MS: Record<Speed, number> = { 1: 2000, 2: 1400, 5: 700 }
 
 type Phase = 'live' | 'banner' | 'result'
 
-function newMatch(opp: Team) {
+function newMatch(opp: Team, s: TacticSettings) {
   return new Match({
     seed: Math.floor(Math.random() * 1_000_000),
     teams: [NORDWIND, opp],
-    planners: [simplePlanner, aiPlanner(opp.style!)],
-    buyRules: [DEFAULT_RULES, DEFAULT_RULES],
-    einstudiert: [NW_EINSTUDIERT, aiEinstudiert(opp.style!)],
+    planners: [plannerFor(s), aiPlanner(opp.style!)],
+    buyRules: [s.buyRules, DEFAULT_RULES],
+    einstudiert: [s.einstudiert, aiEinstudiert(opp.style!)],
   })
+}
+
+interface Props {
+  opponent: Team
+  settings: TacticSettings
+  onSettings: (s: TacticSettings) => void
+  onExit: () => void
 }
 
 const money = (n: number) => `$ ${n.toLocaleString('de-DE')}`
 
-export default function MatchScreen({ opponent, onExit }: { opponent: Team; onExit: () => void }) {
+export default function MatchScreen(props: Props) {
   // Für ein Rückspiel wird der Bildschirm frisch aufgebaut
   const [n, setN] = useState(0)
-  return <MatchView key={n} opponent={opponent} onExit={onExit} onAgain={() => setN(n + 1)} />
+  return <MatchView key={n} {...props} onAgain={() => setN(n + 1)} />
 }
 
-function MatchView({ opponent, onExit, onAgain }: { opponent: Team; onExit: () => void; onAgain: () => void }) {
+function MatchView({ opponent, settings, onSettings, onExit, onAgain }: Props & { onAgain: () => void }) {
   const teams: [Team, Team] = useMemo(() => [NORDWIND, opponent], [opponent])
   const ids = useMemo(() => [...teams[0].players, ...teams[1].players].map((p) => p.id), [teams])
   const letters = useMemo(() => [...teams[0].players, ...teams[1].players].map((p) => p.nick[0].toUpperCase()), [teams])
 
-  const [match] = useState(() => newMatch(opponent))
+  const [match] = useState(() => newMatch(opponent, settings))
+  // Halbzeit: das Match wartet, bis du weiterdrückst
+  const [halftime, setHalftime] = useState<'off' | 'wait' | 'edit'>('off')
+  const [draft, setDraft] = useState(settings)
   const [round, setRound] = useState<RoundLog | null>(null)
   const [phase, setPhase] = useState<Phase>('live')
   const [speed, setSpeed] = useState<Speed>(2)
@@ -47,7 +59,7 @@ function MatchView({ opponent, onExit, onAgain }: { opponent: Team; onExit: () =
   const [now, setNow] = useState(0)
 
   const t = useRef(0)
-  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0 })
+  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false })
   useEffect(() => {
     state.current = { ...state.current, round, phase, speed, paused, match }
   }, [round, phase, speed, paused, match])
@@ -97,8 +109,11 @@ function MatchView({ opponent, onExit, onAgain }: { opponent: Team; onExit: () =
           setPhase('banner')
         }
         drawMap(view.current, r, t.current, f, pace.clutch, ids, letters)
-      } else if (s.phase === 'banner' && !s.paused && now >= s.bannerUntil) {
-        if (s.match.finished) {
+      } else if (s.phase === 'banner' && !s.paused && now >= s.bannerUntil && !s.holdHalf) {
+        if (r?.number === HALF && !s.match.finished && !s.halfDone) {
+          state.current = { ...state.current, holdHalf: true, halfDone: true }
+          setHalftime('wait')
+        } else if (s.match.finished) {
           state.current = { ...state.current, phase: 'result' }
           setPhase('result')
         }
@@ -123,10 +138,54 @@ function MatchView({ opponent, onExit, onAgain }: { opponent: Team; onExit: () =
 
   const skip = () => {
     match.playAll()
+    setHalftime('off')
     setPhase('result')
   }
 
+  const resume = () => {
+    state.current = { ...state.current, holdHalf: false }
+    setHalftime('off')
+  }
+
+  const applyHalftime = () => {
+    match.setPlan(0, plannerFor(draft), draft.buyRules)
+    onSettings({ ...settings, attack: draft.attack, defense: draft.defense, buyRules: draft.buyRules })
+    resume()
+  }
+
+  // Nach dem Match: gespielte Taktiken sitzen besser
+  const practiced = useRef(false)
+  useEffect(() => {
+    if (phase !== 'result' || practiced.current) return
+    practiced.current = true
+    onSettings({ ...settings, einstudiert: practiceFromMatch(settings.einstudiert, match.rounds, 0) })
+  }, [phase, match, settings, onSettings])
+
   if (phase === 'result') return <Result match={match} teams={teams} onAgain={onAgain} onExit={onExit} />
+  // Als Ebene über dem Match, damit die Map erhalten bleibt
+  const editor = halftime === 'edit' && (
+      <div
+        className="bg-bg fixed inset-0 z-20 mx-auto flex max-w-[430px] flex-col overflow-y-auto px-4"
+        style={{ paddingTop: 'max(env(safe-area-inset-top), 20px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 16px) + 76px)' }}
+      >
+        <div className="label">Halbzeit · {match.score[0]}:{match.score[1]}</div>
+        <h1 className="font-cond mt-1 mb-4 text-[34px] leading-none font-extrabold">Taktik ändern</h1>
+        <TacticsScreen settings={draft} onChange={setDraft} opponent={opponent} halftime />
+        <div
+          className="fixed inset-x-0 bottom-0 border-t border-[#2A2A2E] bg-[#0A0A0B]/95 px-4 pt-3 backdrop-blur"
+          style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
+        >
+          <div className="mx-auto flex max-w-[430px] gap-2">
+            <button onClick={() => setHalftime('wait')} className="border-line-strong h-12 flex-1 rounded-[10px] border text-[15px] font-semibold">
+              Abbrechen
+            </button>
+            <button onClick={applyHalftime} className="bg-own font-cond h-12 flex-[2] rounded-[10px] text-[18px] font-extrabold text-[#0A0A0B] uppercase">
+              Übernehmen
+            </button>
+          </div>
+        </div>
+      </div>
+  )
   if (!round) return <main className="bg-bg h-full" />
 
   // ---------- Werte für die Anzeige ----------
@@ -205,6 +264,22 @@ function MatchView({ opponent, onExit, onAgain }: { opponent: Team; onExit: () =
               </div>
               <div className="text-ink-2 mt-1 text-[14px]">{REASON_TEXT[round.reason]}</div>
               {round.number === HALF && !match.finished && <div className="text-ink-3 mt-2 text-[12px]">Halbzeit · Seitenwechsel</div>}
+              {halftime === 'wait' && (
+                <div className="mt-4 flex flex-col gap-2">
+                  <button
+                    onClick={() => {
+                      setDraft(settings)
+                      setHalftime('edit')
+                    }}
+                    className="border-line-strong h-11 rounded-[10px] border px-4 text-[15px] font-semibold"
+                  >
+                    Taktik ändern
+                  </button>
+                  <button onClick={resume} className="bg-own h-11 rounded-[10px] px-4 text-[15px] font-bold text-[#0A0A0B]">
+                    Weiter zur 2. Hälfte
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -295,6 +370,7 @@ function MatchView({ opponent, onExit, onAgain }: { opponent: Team; onExit: () =
           </div>
         ))}
       </section>
+      {editor}
     </main>
   )
 }
