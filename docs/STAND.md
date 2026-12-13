@@ -25,6 +25,17 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 - 12:12 ist ein Unentschieden.
 - „Einstudiert“ wächst mit jeder gespielten Runde (etwa 1 Punkt pro 2 Runden), nichts verfällt.
 
+**Wirtschaft (gebaut)**
+- Pistolrunde zu Beginn jeder Halbzeit, danach Eco, Force oder Vollkauf.
+- Geld pro Kill 300, Rundensieg 3.250 (mit Bombe 3.500), gelegte Bombe +800 auch bei Niederlage.
+- Verlustbonus steigt mit der Niederlagenserie von 1.400 bis 3.400.
+- AWP als teurer Zusatz für den AWPer.
+- Gekauft wird automatisch nach den drei Kaufregeln aus dem Taktik-Bildschirm. Im Timeout kann man Eco oder Force erzwingen.
+
+**Match-Viewer (gebaut)**
+- Geschwindigkeit x1, x2, x5, Pause und „Nur Ergebnis zeigen“.
+- Automatisch langsamer bei Clutch (1 gegen mehrere), Matchball und letzter Runde.
+
 **Timeout**
 - Zwei pro Match. Vorschläge aus dem Team mit Vor- und Nachteilen.
 - Wem du folgst, der spielt etwas besser, wer übergangen wird, etwas schlechter.
@@ -40,6 +51,30 @@ Danach spielt jmp-ott die Saison und beantwortet die zwei Fragen aus `ERSTER-AUF
 - Punkte in der Liga: Sieg 2, Unentschieden 1, Niederlage 0.
 - Gegner merken sich deine Angriffe (Platz und wie oft du rushst); Matches gegen andere Teams zählen halb.
 - Wer oft rusht, trifft auf Verteidiger, die ihm früh entgegengehen. Das bremst den Rush, macht sie aber gegen langsame Angriffe verwundbar.
+
+**Verteidigung**
+- Stack A, Stack B und Aggressiv gibt es über Ziel und Regler im Taktik-Bildschirm.
+
+**Rolle des Spielers im Match**
+- Du bist Coach, nicht Kapitän: Der Ingame-Leader callt die Runden, du machst den Plan, nimmst Timeouts und redest in der Halbzeit.
+- Offen: ob mehr Eingreifen oder mehr Zuschauen besser ist. Wird nach den Messungen und dem Test entschieden.
+
+## Test des Prototyps
+
+- jmp-ott spielt die Saison am Stück, eine zweite Testperson gibt es nicht.
+- Ein Match dauert unter 60 Sekunden.
+- Protokoll: nach jedem Match Spannung, Kontrolle und Verstehen von 1 bis 5. Notieren, wo man eingreifen wollte. x5 und „Nur Ergebnis“ zählen.
+- Vorher misst Claude, wie stark Entscheidungen wirken (Teil 1 aus dem Briefing „Machen die Runden Spaß?“).
+- Wirkungsband (korrigiert nach Rechnung von Muse): Ein ganzer Plan soll 10–15 Prozentpunkte Matchpunkte bringen, das sind nur 3–4 Punkte Vorteil pro Runde über das ganze Match. Ein einzelner Read darf 8–15 Punkte pro Runde bringen, wenn er nach drei, vier Runden abklingt.
+- Frühere Einzelwerte (Prozentpunkte pro Runde, gegen einen sturen Gegner, also Obergrenze): Timeout-Swap 49 → 74 %, Stack gegen Stur-A 63 → 76 %.
+- Ein Match dauert auf x2 (Starttempo) etwa 3 Minuten, auf x5 gut 1 Minute. Ein enges Match gegen Kraken auf x2 etwa 3:40.
+
+## Ergebnis der Messung (Details in `MESSUNG.md`)
+
+- Richtig gelesene Angriffe wirken im Labor stark (8–19 Punkte pro Runde), ein Überraschungswechsel bringt gegen Kraken 15–25 Punkte für zwei, drei Runden.
+- Im echten Match lohnt Nachdenken heute nicht: Ein Planer, der wie ein Mensch reagiert, gewinnt 41 %, stur „Rush offen“ 56 %, das Orakel 65 %.
+- Die Verteidigung hat keine lohnende Entscheidung, das Timeout wirkt nicht, Kaufentscheidungen sind fast egal, das Saison-Gedächtnis ist kaum zu spüren, Spieler-Passung gibt es nicht.
+- Diagnose bestätigt: Entscheidungen wirken klein und unsichtbar. Die Ursache liegt vor allem in der Simulation, nicht in der Oberfläche.
 
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
@@ -61,4 +96,7 @@ Diese Wünsche sind notiert und kommen nach dem Prototyp:
 - **Clan-Zentrale:** Spielzimmer, gemieteter Raum, Sponsor, Trainer.
 - **Kader und Training** als eigene Bereiche (Entwurf `2-Kader`): Werte, Entwicklung, Trainingsplan.
 - **Globale Punkteliste über alle Teams,** nach dem Vorbild der früheren ESL-Punkte. Im Spiel mit erfundenem Namen.
+- **Spielerprofile mit Statistiken:** Kills, Tode, Trades, Eröffnungsduelle, Clutches, gewonnene Matches, Entwicklung über die Zeit.
+- **Taktik-Vorlagen wie Formationen im Fußballmanager:** wenige Bausteine, aus denen benannte Vorlagen entstehen, die zu den Stärken der eigenen Spieler passen müssen (etwa „über die AWP“, „Entry-Druck“, „Lurk-Spiel“). Keine 20 handgebauten Taktiken.
+- **Bedingter Plan für den Ingame-Leader** (Idee, je nach Messung). Wie treu und schnell er ihn umsetzt, hängt an Führung und Kommunikation: etwa „wenn sie zweimal B stacken, wechselt auf A“.
 - Weitere Maps mit Map-Veto, Online-Cups, Liga mit Aufstieg, Transfermarkt (siehe `KONZEPT.md`, Stufenplan).

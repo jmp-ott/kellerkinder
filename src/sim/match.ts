@@ -38,7 +38,7 @@ export const MOOD = { follow: 0.8, snub: -0.5 }
 
 export const DEFAULT_RULES: BuyRules = { sparenUnter2000: true, forceNachPistole: true, awpNurVoll: false }
 
-const mix = (a: number, b: number) => {
+export const mix = (a: number, b: number) => {
   let h = (a ^ Math.imul(b + 0x9e3779b9, 0x85ebca6b)) >>> 0
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0
   return (h ^ (h >>> 15)) >>> 0
