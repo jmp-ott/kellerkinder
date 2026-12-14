@@ -125,6 +125,17 @@ Anlass: Auch mit Highlights und Fragen blieb das Zuschauen langweilig. Vermutung
 - Fragen von mrtz, Timeouts und Halbzeit funktionieren im Ticker genauso.
 - Nächster Schritt: Spielerprofile mit Statistiken und Kader, damit man mitfiebert.
 
+## Kader, Spielerprofile und Bestenliste (seit 14.12.2026)
+
+Ziel: Bindung an die Spieler, damit man mitfiebert.
+
+- Nach jedem Spieltag werden die Statistiken aller 20 Spieler der Liga gespeichert, auch aus dem Match der KI-Teams. Gespeichert werden Kills, Tode, erste Kills, Clutches, Bomben und die Kills je Aufgabe aus dem Taktikbuch. Die Daten liegen im Spielstand der Saison und sind beim Export dabei.
+- **Bewertung:** 1,00 ist der Schnitt der Liga, gemessen über 60 KI-Matches. Sie setzt sich aus Kills pro Runde (50 %), Überleben (30 %) und ersten Kills (20 %) zusammen, dazu ein Zuschlag für Clutches.
+- **Form:** Schnitt der letzten fünf Bewertungen. Ab 1,08 gut, bis 0,92 schwach.
+- **Neuer Bereich „Kader“ in der Leiste:** Spieler mit Sternen, Form und Bewertung. Im Profil stehen Formkurve, Saisonzahlen, die beste Aufgabe und alle Werte mit Liga-Schnitt und Zuwachs.
+- **In der Liga:** Bestenliste nach Bewertung, Kills pro Runde, ersten Kills und Clutches, dazu die besten Spieler pro Rolle.
+- Noch offen aus dem Entwurf 2-Kader: Alter, Land, Verträge, Gehälter, Chemie, Charakterzüge und Scouting.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:

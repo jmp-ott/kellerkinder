@@ -3,6 +3,7 @@
 import { aiEinstudiert, aiPlanner, type OpponentMemory } from './ai'
 import { DEFAULT_RULES, simulateMatch, type Match } from './match'
 import { createRng } from './rng'
+import { addMatch, type StatsBook } from './stats'
 import { AI_TEAMS, KRAKEN, OSTWALL, ROTFUCHS } from './teams'
 import type { Site, Team } from './types'
 
@@ -35,6 +36,8 @@ export interface Season {
   /** Gespielte Spieltage */
   day: number
   results: Result[]
+  /** Statistiken aller Spieler der Liga in dieser Saison */
+  stats?: StatsBook
 }
 
 export function newSeason(seed = Math.floor(Math.random() * 1e9), number = 1): Season {
@@ -121,7 +124,10 @@ export function recordDay(s: Season, own: Team, m: Match): Season {
     autoTimeout: [true, true],
   })
   const res2: Result = { ...other, score: [...ai.score] as [number, number], rounds: ai.rounds.length }
-  return { ...s, day, results: [...s.results, res, res2] }
+  const opp = teamById(mine.home === OWN_ID ? mine.away : mine.home, own)
+  let stats = addMatch(s.stats ?? {}, m.rounds, [own, opp], m.winner)
+  stats = addMatch(stats, ai.rounds, [a, b], ai.winner)
+  return { ...s, day, results: [...s.results, res, res2], stats }
 }
 
 // ---------- Tabelle ----------
@@ -139,8 +145,7 @@ export interface Row {
 
 export function table(s: Season): Row[] {
   const rows: Record<string, Row> = {}
-  for (const id of [OWN_ID, ...AI_TEAMS.map((t) => t.id)])
-    rows[id] = { id, played: 0, won: 0, drawn: 0, lost: 0, roundsFor: 0, roundsAgainst: 0, points: 0 }
+  for (const id of [OWN_ID, ...AI_TEAMS.map((t) => t.id)]) rows[id] = { id, played: 0, won: 0, drawn: 0, lost: 0, roundsFor: 0, roundsAgainst: 0, points: 0 }
   for (const r of s.results) {
     const sides: [string, number, number][] = [
       [r.home, r.score[0], r.score[1]],
@@ -163,9 +168,7 @@ export function table(s: Season): Row[] {
       }
     }
   }
-  return Object.values(rows).sort(
-    (x, y) => y.points - x.points || y.roundsFor - y.roundsAgainst - (x.roundsFor - x.roundsAgainst) || y.roundsFor - x.roundsFor,
-  )
+  return Object.values(rows).sort((x, y) => y.points - x.points || y.roundsFor - y.roundsAgainst - (x.roundsFor - x.roundsAgainst) || y.roundsFor - x.roundsFor)
 }
 
 export const finished = (s: Season) => s.day >= DAYS

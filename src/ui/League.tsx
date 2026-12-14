@@ -3,6 +3,7 @@ import { DAYS, table, teamById, type Season } from '../sim/season'
 import type { Team } from '../sim/types'
 import { exportSave, importSave } from '../state/save'
 import Crest from './Crest'
+import Leaders from './Leaders'
 
 interface Props {
   season: Season
@@ -68,6 +69,8 @@ export default function League({ season, own, onReload, onReset, onTest }: Props
       <div className="mt-5">
         <Standings season={season} own={own} />
       </div>
+
+      <Leaders stats={season.stats ?? {}} own={own} />
 
       {days.length > 0 && (
         <section className="mt-6">
