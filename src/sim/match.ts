@@ -99,6 +99,17 @@ export class Match {
     return true
   }
 
+  /** Antwort auf eine Frage des Ingame-Leaders: wirkt wie ein Timeout, kostet aber keins */
+  coachCall(i: 0 | 1, effect: TimeoutEffect, text: string) {
+    if (this.finished) return
+    if (effect.attack || effect.defense) this.overrideUntil[i] = this.nextRound + TIMEOUT_ROUNDS - 1
+    if (effect.attack) this.override[i].attack = effect.attack
+    if (effect.defense) this.override[i].defense = effect.defense
+    if (effect.follow) this.form[effect.follow] = (this.form[effect.follow] ?? 0) + MOOD.follow
+    for (const id of effect.snub ?? []) this.form[id] = (this.form[id] ?? 0) + MOOD.snub
+    this.pendingNotes.push({ team: i, text })
+  }
+
   /** Der Plan, den Team i in der nächsten Runde spielen würde */
   nextPlan(i: 0 | 1): SidePlan {
     const number = this.nextRound
