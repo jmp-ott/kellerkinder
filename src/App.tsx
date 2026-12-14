@@ -15,6 +15,7 @@ import League from './ui/League'
 import NavBar, { type Tab } from './ui/NavBar'
 import OpponentReport from './ui/OpponentReport'
 import SeasonEnd from './ui/SeasonEnd'
+import KaderScreen from './ui/KaderScreen'
 import TacticsScreen from './ui/TacticsScreen'
 import TestMatch from './ui/TestMatch'
 
@@ -133,6 +134,7 @@ export default function App() {
           paddingBottom: 'calc(max(env(safe-area-inset-bottom), 0px) + 90px)',
         }}
       >
+        {tab === 'kader' && <KaderScreen own={own} base={NORDWIND} stats={season.stats ?? {}} />}
         {tab === 'taktik' && opponent && <TacticsScreen settings={settings} onChange={setSettings} opponent={opponent} history={history} memory={memory} />}
         {tab === 'taktik' && !opponent && <p className="text-ink-2 text-[15px]">Die Saison ist vorbei. Starte unter Start eine neue.</p>}
         {tab === 'liga' && <League season={season} own={own} onReload={reload} onReset={() => reset(1)} onTest={() => setScreen('test')} />}

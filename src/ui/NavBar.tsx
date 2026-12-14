@@ -1,11 +1,18 @@
 import type { ReactElement } from 'react'
 
-export type Tab = 'start' | 'taktik' | 'liga'
+export type Tab = 'start' | 'kader' | 'taktik' | 'liga'
 
 const ICONS: Record<Tab, (c: string) => ReactElement> = {
   start: (c) => (
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 10.5L12 4l8 6.5V20H4z" fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  ),
+  kader: (c) => (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.5" fill="none" stroke={c} strokeWidth="2" />
+      <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" />
+      <path d="M16 4.8a3.3 3.3 0 010 6.4M18.5 14.8c1.6.8 2.6 2.5 3 5.2" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" />
     </svg>
   ),
   taktik: (c) => (
@@ -21,16 +28,13 @@ const ICONS: Record<Tab, (c: string) => ReactElement> = {
   ),
 }
 
-const LABEL: Record<Tab, string> = { start: 'Start', taktik: 'Taktik', liga: 'Liga' }
+const LABEL: Record<Tab, string> = { start: 'Start', kader: 'Kader', taktik: 'Taktik', liga: 'Liga' }
 
 export default function NavBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   return (
-    <nav
-      className="border-line fixed inset-x-0 bottom-0 z-10 border-t bg-[#0A0A0B]/95 backdrop-blur"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-    >
-      <div className="mx-auto grid max-w-[430px] grid-cols-3">
-        {(['start', 'taktik', 'liga'] as Tab[]).map((t) => {
+    <nav className="border-line fixed inset-x-0 bottom-0 z-10 border-t bg-[#0A0A0B]/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <div className="mx-auto grid max-w-[430px] grid-cols-4">
+        {(['start', 'kader', 'taktik', 'liga'] as Tab[]).map((t) => {
           const c = t === tab ? '#FF6B1A' : '#9A9AA2'
           return (
             <button key={t} onClick={() => onTab(t)} className="flex h-[60px] flex-col items-center justify-center gap-1">

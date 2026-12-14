@@ -5,7 +5,7 @@ import { analyzeTimeout, type Situation, type TimeoutOption } from '../sim/timeo
 import { askCoach, type Answer, type Question } from '../sim/question'
 import { REASON_LABEL, SAFE_BEFORE, highlightReason, startAt, type HighlightReason } from '../viewer/highlights'
 import { practiceBook, practiceFromMatch } from '../sim/practice'
-import type { Training } from '../sim/debrief'
+import { describeRound, type Training } from '../sim/debrief'
 import { BOMB_TIME } from '../sim/round'
 import { REASON_TEXT, TACTIC_NAME, WEAPON_NAME, clock, eventText } from '../sim/texts'
 import type { RoundEvent, RoundLog, Team } from '../sim/types'
@@ -23,6 +23,7 @@ const BANNER_MS: Record<Speed, number> = { 1: 2000, 2: 1400, 5: 700 }
 /** Übersprungene Runde im Highlight-Modus: kurz das Ergebnis, dann weiter */
 const SKIP_MS = 1100
 const HL_KEY = 'kellerkinder.highlights'
+const VIEW_KEY = 'kellerkinder.ansicht'
 
 type Phase = 'live' | 'banner' | 'result'
 
@@ -73,11 +74,14 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
   const [situation, setSituation] = useState<Situation | null>(null)
   const [round, setRound] = useState<RoundLog | null>(null)
   const [phase, setPhase] = useState<Phase>('live')
-  const [speed, setSpeed] = useState<Speed>(2)
+  // Ticker: das Match als kurze Liste der Runden, die Karte nur auf Wunsch
+  const [mode, setMode] = useState<'ticker' | 'karte'>(() => (localStorage.getItem(VIEW_KEY) === 'karte' ? 'karte' : 'ticker'))
+  const [speed, setSpeed] = useState<Speed>(() => (localStorage.getItem(VIEW_KEY) === 'karte' ? 2 : 5))
   const [paused, setPaused] = useState(false)
   const [now, setNow] = useState(0)
   // Highlights: nur sehenswerte Runden abspielen
-  const [highlights, setHighlights] = useState(() => localStorage.getItem(HL_KEY) !== 'aus')
+  const [hlChoice, setHighlights] = useState(() => localStorage.getItem(HL_KEY) !== 'aus')
+  const highlights = mode === 'ticker' || hlChoice
   const [hlReason, setHlReason] = useState<HighlightReason | null>(null)
   // Fragen von mrtz zwischen den Runden
   const [question, setQuestion] = useState<Question | null>(null)
@@ -85,10 +89,10 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
   const picked = useMemo(() => settings.picked.map((id) => settings.book.find((b) => b.id === id)).filter((b) => !!b), [settings])
 
   const t = useRef(0)
-  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false, timeoutReq, highlights, picked })
+  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false, timeoutReq, highlights, picked, mode })
   useEffect(() => {
-    state.current = { ...state.current, round, phase, speed, paused, match, timeoutReq, highlights, picked }
-  }, [round, phase, speed, paused, match, timeoutReq, highlights, picked])
+    state.current = { ...state.current, round, phase, speed, paused, match, timeoutReq, highlights, picked, mode }
+  }, [round, phase, speed, paused, match, timeoutReq, highlights, picked, mode])
 
   const mapBox = useRef<HTMLDivElement>(null)
   const view = useRef<MapView | null>(null)
@@ -105,7 +109,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
       view.current = null
       box.innerHTML = ''
     }
-  }, [hasRound])
+  }, [hasRound, mode])
 
   // Abspielschleife
   useEffect(() => {
@@ -143,7 +147,8 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
       } else if (s.phase === 'live') {
         const f = frameAt(r, t.current)
         const pace = paceAt(r, t.current, f, teams)
-        if (!s.paused) t.current += dt * SPEED_RATE[s.speed] * pace.factor
+        // Im Ticker ohne Zeitlupe und etwas schneller: Es zählt, was passiert, nicht wie es aussieht
+        if (!s.paused) t.current += s.mode === 'ticker' ? dt * SPEED_RATE[s.speed] * 1.6 : dt * SPEED_RATE[s.speed] * pace.factor
         if (t.current >= r.duration + 0.8) {
           t.current = r.duration
           state.current = { ...state.current, phase: 'banner', bannerUntil: now + BANNER_MS[s.speed] }
@@ -309,7 +314,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
       </section>
 
       {/* Map */}
-      <section className="relative">
+      <section className={`relative ${mode === 'ticker' ? 'hidden' : ''}`}>
         <div ref={mapBox} className="aspect-square w-full" />
         {pace.note && phase === 'live' && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-[#FFC53D] bg-[#0A0A0B]/85 px-3 py-1 text-[12px] font-bold whitespace-nowrap text-[#FFC53D]">
@@ -337,26 +342,19 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
               {hlReason && !SAFE_BEFORE.includes(hlReason) && <div className="text-own mt-1 text-[13px] font-bold">{REASON_LABEL[hlReason]}</div>}
               {round.number === HALF && !match.finished && <div className="text-ink-3 mt-2 text-[12px]">Halbzeit · Seitenwechsel</div>}
               {halftime === 'wait' && (
-                <div className="mt-4 flex flex-col gap-2">
-                  <button
-                    onClick={() => {
-                      setDraft(settings)
-                      setHalftime('edit')
-                    }}
-                    className="border-line-strong h-11 rounded-[10px] border px-4 text-[15px] font-semibold"
-                  >
-                    Taktik ändern
-                  </button>
-                  <button onClick={resume} className="bg-own h-11 rounded-[10px] px-4 text-[15px] font-bold text-[#0A0A0B]">
-                    Weiter zur 2. Hälfte
-                  </button>
-                </div>
+                <HalftimeButtons
+                  onEdit={() => {
+                    setDraft(settings)
+                    setHalftime('edit')
+                  }}
+                  onGo={resume}
+                />
               )}
             </div>
           </div>
         )}
       </section>
-      <div className="-mt-1 flex min-h-[18px] items-center gap-2 px-1 text-[13px]">
+      <div className={`-mt-1 min-h-[18px] items-center gap-2 px-1 text-[13px] ${mode === 'ticker' ? 'hidden' : 'flex'}`}>
         <span className="label">{round.tIdx === 0 ? 'Angriff' : 'Verteidigung'}</span>
         <span className="text-own font-bold">{planName(round)}</span>
       </div>
@@ -396,26 +394,60 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
             {timeoutReq ? 'Nach der Runde' : `Timeout · ${match.timeoutsLeft[0]}`}
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={`grid gap-2 ${mode === 'karte' ? 'grid-cols-3' : 'grid-cols-2'}`}>
           <button
             onClick={() => {
-              localStorage.setItem(HL_KEY, highlights ? 'aus' : 'an')
-              setHighlights(!highlights)
+              const next = mode === 'ticker' ? 'karte' : 'ticker'
+              localStorage.setItem(VIEW_KEY, next)
+              setMode(next)
             }}
-            role="switch"
-            aria-checked={highlights}
-            className={`h-11 rounded-[10px] text-[14px] font-semibold ${highlights ? 'bg-ink text-bg' : 'border-line-strong text-ink border'}`}
+            className="border-line-strong text-ink h-11 rounded-[10px] border text-[14px] font-semibold"
           >
-            {highlights ? 'Highlights · an' : 'Highlights · aus'}
+            {mode === 'ticker' ? 'Karte zeigen' : 'Ticker'}
           </button>
+          {mode === 'karte' && (
+            <button
+              onClick={() => {
+                localStorage.setItem(HL_KEY, hlChoice ? 'aus' : 'an')
+                setHighlights(!hlChoice)
+              }}
+              role="switch"
+              aria-checked={hlChoice}
+              className={`h-11 rounded-[10px] text-[14px] font-semibold ${hlChoice ? 'bg-ink text-bg' : 'border-line-strong text-ink border'}`}
+            >
+              Highlights
+            </button>
+          )}
           <button onClick={skip} className="border-line-strong text-ink h-11 rounded-[10px] border text-[14px] font-semibold">
-            Nur Ergebnis zeigen
+            Nur Ergebnis
           </button>
         </div>
       </section>
 
+      {mode === 'ticker' && (
+        <Ticker
+          match={match}
+          current={round}
+          t={now}
+          done={done}
+          live={phase === 'live'}
+          teams={teams}
+          halftime={
+            halftime === 'wait' ? (
+              <HalftimeButtons
+                onEdit={() => {
+                  setDraft(settings)
+                  setHalftime('edit')
+                }}
+                onGo={resume}
+              />
+            ) : null
+          }
+        />
+      )}
+
       {/* Spieler */}
-      <section className="grid grid-cols-2 gap-[10px]">
+      <section className={`grid-cols-2 gap-[10px] ${mode === 'ticker' ? 'hidden' : 'grid'}`}>
         {([0, 1] as const).map((side) => (
           <div key={side} className="flex flex-col gap-[6px]">
             {teams[side].players.map((p, i) => {
@@ -445,7 +477,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
       </section>
 
       {/* Ereignisse */}
-      <section className="border-line bg-surface flex flex-col gap-2 rounded-[12px] border px-[14px] py-3">
+      <section className={`border-line bg-surface flex-col gap-2 rounded-[12px] border px-[14px] py-3 ${mode === 'ticker' ? 'hidden' : 'flex'}`}>
         <div className="label flex justify-between">
           <span>Ereignisse</span>
           <span>Neueste oben</span>
@@ -521,6 +553,85 @@ function richText(e: RoundEvent, teams: [Team, Team]): ReactNode {
       {name(e.killer)} erledigt {name(e.victim)} · {WEAPON_NAME[e.weapon]}
       {e.trade ? ' · Trade' : ''}
     </>
+  )
+}
+
+function HalftimeButtons({ onEdit, onGo }: { onEdit: () => void; onGo: () => void }) {
+  return (
+    <div className="mt-4 flex flex-col gap-2">
+      <button onClick={onEdit} className="border-line-strong h-11 rounded-[10px] border px-4 text-[15px] font-semibold">
+        Taktik ändern
+      </button>
+      <button onClick={onGo} className="bg-own h-11 rounded-[10px] px-4 text-[15px] font-bold text-[#0A0A0B]">
+        Weiter zur 2. Hälfte
+      </button>
+    </div>
+  )
+}
+
+/** Das Match als Liveticker: neueste Runde oben, die laufende Runde wächst Zeile für Zeile */
+function Ticker(props: { match: Match; current: RoundLog; t: number; done: boolean; live: boolean; teams: [Team, Team]; halftime: ReactNode }) {
+  const { match, current, t, done, live, teams, halftime } = props
+  const rounds = match.rounds.filter((r) => r.number < current.number || (r.number === current.number && done))
+  const opp = teams[1].name.split(' ')[0]
+  return (
+    <section className="flex flex-col gap-2">
+      {halftime && (
+        <div className="border-own bg-surface rounded-[14px] border-2 p-[14px] text-center">
+          <div className="label">Halbzeit · Seitenwechsel</div>
+          <div className="font-cond mt-1 text-[28px] leading-none font-extrabold">
+            {match.score[0]}:{match.score[1]}
+          </div>
+          {halftime}
+        </div>
+      )}
+      {live && current.number > rounds.length && (
+        <article className="border-line-strong bg-surface rounded-[14px] border p-[14px]">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="font-cond text-[22px] leading-none font-bold">Runde {current.number}</span>
+            <span className="text-own animate-pulse text-[12px] font-bold tracking-[0.1em] uppercase">Live</span>
+          </div>
+          <div className="text-ink-3 mt-1 text-[13px]">
+            {current.tIdx === 0 ? 'Angriff' : 'Verteidigung'} · <span className="text-own font-semibold">{planName(current)}</span>
+          </div>
+          <div className="mt-2 flex flex-col gap-1">
+            {current.events
+              .filter((e) => e.t <= t && e.type !== 'rotate')
+              .slice(-5)
+              .map((e, i) => (
+                <div key={i} className="text-ink-2 text-[14px] leading-snug">
+                  {eventText(e, teams)}
+                </div>
+              ))}
+          </div>
+        </article>
+      )}
+      {[...rounds].reverse().map((r) => {
+        const d = describeRound(r, match.rounds, teams)
+        const won = r.winner === 0
+        return (
+          <article key={r.number} className="border-line bg-surface rounded-[14px] border px-[14px] py-3">
+            {r.timeouts?.map((n, i) => (
+              <div key={i} className={`mb-2 text-[13px] font-semibold ${n.team === 0 ? 'text-own' : 'text-enemy'}`}>
+                {n.text}
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-ink-3 text-[13px] font-semibold tabular-nums">
+                R{r.number} · {r.score[0]}:{r.score[1]}
+              </span>
+              <span className={`text-[14px] font-bold ${won ? 'text-good' : 'text-bad'}`}>
+                {won ? d.tag : d.tag.replace('Runde verloren', `Runde an ${opp}`)}
+              </span>
+            </div>
+            <p className="text-ink-2 mt-1 text-[14px] leading-snug">{d.text}</p>
+            <div className="text-ink-3 mt-1 text-[12px]">
+              {r.tIdx === 0 ? 'Angriff' : 'Verteidigung'} · {planName(r)}
+            </div>
+          </article>
+        )
+      })}
+    </section>
   )
 }
 

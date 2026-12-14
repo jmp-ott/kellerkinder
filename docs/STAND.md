@@ -116,6 +116,26 @@ Anlass: Das Vorbereiten mit dem Taktikbuch trägt, das Zuschauen war langweilig.
 - **mrtz fragt** zwischen zwei Runden, höchstens viermal pro Match, mit mindestens drei Runden Abstand, nur bei echten Mustern. Es gibt drei Anlässe: Der Gegner stapelt euer Ziel, dein Setup hat zweimal in Folge verloren, oder der Gegner kommt dreimal gleich auf denselben Platz. Zwei Antworten, die Wahl gilt vier Runden und kostet kein Timeout.
 - Gemessen (450 Matches): etwa 3 Fragen pro Match. Immer mrtz folgen: 51 % Matchpunkte, immer dranbleiben 47 %, ohne Fragen 48 %. Wer im Nachhinein immer die bessere Antwort wählt, kommt auf 63 %, darin steckt aber auch Glück. Es gibt also keine Antwort, die immer stimmt.
 
+## Liveticker statt Karte (seit 14.12.2026)
+
+Anlass: Auch mit Highlights und Fragen blieb das Zuschauen langweilig. Vermutung: Es fehlt die Bindung an die Spieler und an das, was auf dem Spiel steht, nicht die Darstellung.
+
+- Das Match läuft als Liveticker: jede Runde eine Karte mit Spielstand, Stichwort, einem Satz und dem gespielten Plan. Highlight-Runden wachsen live Zeile für Zeile. Ein Match dauert auf x5 etwa eine halbe Minute.
+- Die Karte gibt es weiter über „Karte zeigen“. Die Wahl bleibt gespeichert.
+- Fragen von mrtz, Timeouts und Halbzeit funktionieren im Ticker genauso.
+- Nächster Schritt: Spielerprofile mit Statistiken und Kader, damit man mitfiebert.
+
+## Kader, Spielerprofile und Bestenliste (seit 14.12.2026)
+
+Ziel: Bindung an die Spieler, damit man mitfiebert.
+
+- Nach jedem Spieltag werden die Statistiken aller 20 Spieler der Liga gespeichert, auch aus dem Match der KI-Teams. Gespeichert werden Kills, Tode, erste Kills, Clutches, Bomben und die Kills je Aufgabe aus dem Taktikbuch. Die Daten liegen im Spielstand der Saison und sind beim Export dabei.
+- **Bewertung:** 1,00 ist der Schnitt der Liga, gemessen über 60 KI-Matches. Sie setzt sich aus Kills pro Runde (50 %), Überleben (30 %) und ersten Kills (20 %) zusammen, dazu ein Zuschlag für Clutches.
+- **Form:** Schnitt der letzten fünf Bewertungen. Ab 1,08 gut, bis 0,92 schwach.
+- **Neuer Bereich „Kader“ in der Leiste:** Spieler mit Sternen, Form und Bewertung. Im Profil stehen Formkurve, Saisonzahlen, die beste Aufgabe und alle Werte mit Liga-Schnitt und Zuwachs.
+- **In der Liga:** Bestenliste nach Bewertung, Kills pro Runde, ersten Kills und Clutches, dazu die besten Spieler pro Rolle.
+- Noch offen aus dem Entwurf 2-Kader: Alter, Land, Verträge, Gehälter, Chemie, Charakterzüge und Scouting.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:
