@@ -116,6 +116,15 @@ Anlass: Das Vorbereiten mit dem Taktikbuch trägt, das Zuschauen war langweilig.
 - **mrtz fragt** zwischen zwei Runden, höchstens viermal pro Match, mit mindestens drei Runden Abstand, nur bei echten Mustern. Es gibt drei Anlässe: Der Gegner stapelt euer Ziel, dein Setup hat zweimal in Folge verloren, oder der Gegner kommt dreimal gleich auf denselben Platz. Zwei Antworten, die Wahl gilt vier Runden und kostet kein Timeout.
 - Gemessen (450 Matches): etwa 3 Fragen pro Match. Immer mrtz folgen: 51 % Matchpunkte, immer dranbleiben 47 %, ohne Fragen 48 %. Wer im Nachhinein immer die bessere Antwort wählt, kommt auf 63 %, darin steckt aber auch Glück. Es gibt also keine Antwort, die immer stimmt.
 
+## Liveticker statt Karte (seit 14.12.2026)
+
+Anlass: Auch mit Highlights und Fragen blieb das Zuschauen langweilig. Vermutung: Es fehlt die Bindung an die Spieler und an das, was auf dem Spiel steht, nicht die Darstellung.
+
+- Das Match läuft als Liveticker: jede Runde eine Karte mit Spielstand, Stichwort, einem Satz und dem gespielten Plan. Highlight-Runden wachsen live Zeile für Zeile. Ein Match dauert auf x5 etwa eine halbe Minute.
+- Die Karte gibt es weiter über „Karte zeigen“. Die Wahl bleibt gespeichert.
+- Fragen von mrtz, Timeouts und Halbzeit funktionieren im Ticker genauso.
+- Nächster Schritt: Spielerprofile mit Statistiken und Kader, damit man mitfiebert.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:
