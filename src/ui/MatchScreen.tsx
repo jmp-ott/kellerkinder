@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { aiEinstudiert, aiPlanner, type OpponentMemory } from '../sim/ai'
 import { DEFAULT_RULES, HALF, Match, TIMEOUTS } from '../sim/match'
 import { analyzeTimeout, type Situation, type TimeoutOption } from '../sim/timeout'
+import { askCoach, type Answer, type Question } from '../sim/question'
+import { REASON_LABEL, SAFE_BEFORE, highlightReason, startAt, type HighlightReason } from '../viewer/highlights'
 import { practiceBook, practiceFromMatch } from '../sim/practice'
 import type { Training } from '../sim/debrief'
 import { BOMB_TIME } from '../sim/round'
@@ -18,6 +20,9 @@ import TimeoutScreen from './TimeoutScreen'
 const TRAIL_SECONDS = 6
 const SHOT_SECONDS = 0.8
 const BANNER_MS: Record<Speed, number> = { 1: 2000, 2: 1400, 5: 700 }
+/** Übersprungene Runde im Highlight-Modus: kurz das Ergebnis, dann weiter */
+const SKIP_MS = 1100
+const HL_KEY = 'kellerkinder.highlights'
 
 type Phase = 'live' | 'banner' | 'result'
 
@@ -71,12 +76,19 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
   const [speed, setSpeed] = useState<Speed>(2)
   const [paused, setPaused] = useState(false)
   const [now, setNow] = useState(0)
+  // Highlights: nur sehenswerte Runden abspielen
+  const [highlights, setHighlights] = useState(() => localStorage.getItem(HL_KEY) !== 'aus')
+  const [hlReason, setHlReason] = useState<HighlightReason | null>(null)
+  // Fragen von mrtz zwischen den Runden
+  const [question, setQuestion] = useState<Question | null>(null)
+  const asked = useRef<number[]>([])
+  const picked = useMemo(() => settings.picked.map((id) => settings.book.find((b) => b.id === id)).filter((b) => !!b), [settings])
 
   const t = useRef(0)
-  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false, timeoutReq })
+  const state = useRef({ round, phase, speed, paused, match, bannerUntil: 0, holdHalf: false, halfDone: false, timeoutReq, highlights, picked })
   useEffect(() => {
-    state.current = { ...state.current, round, phase, speed, paused, match, timeoutReq }
-  }, [round, phase, speed, paused, match, timeoutReq])
+    state.current = { ...state.current, round, phase, speed, paused, match, timeoutReq, highlights, picked }
+  }, [round, phase, speed, paused, match, timeoutReq, highlights, picked])
 
   const mapBox = useRef<HTMLDivElement>(null)
   const view = useRef<MapView | null>(null)
@@ -100,6 +112,26 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
     let raf = 0
     let last = performance.now()
     let lastUi = 0
+    // Neue Runde zeigen: im Highlight-Modus unspektakuläre Runden nur kurz als Ergebnis
+    const begin = (next: RoundLog, now: number) => {
+      const s = state.current
+      const before = s.match.rounds.slice(0, -1)
+      const why = highlightReason(next, before, asked.current, teams, s.match.finished)
+      setRound(next)
+      setHlReason(s.highlights ? why : null)
+      if (s.highlights && !why) {
+        t.current = next.duration
+        state.current = { ...state.current, round: next, phase: 'banner', bannerUntil: now + SKIP_MS }
+        drawMap(view.current, next, next.duration, frameAt(next, next.duration), null, ids, letters)
+        setNow(next.duration)
+        setPhase('banner')
+        return
+      }
+      t.current = s.highlights ? startAt(next) : 0
+      state.current = { ...state.current, round: next, phase: 'live' }
+      setNow(t.current)
+      setPhase('live')
+    }
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
@@ -107,11 +139,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
       const r = s.round
       if (!r) {
         // Erste Runde erst im Effekt simulieren, nicht beim Rendern
-        if (!s.match.rounds.length) {
-          const first = s.match.playRound()
-          state.current = { ...state.current, round: first }
-          setRound(first)
-        }
+        if (!s.match.rounds.length) begin(s.match.playRound(), now)
       } else if (s.phase === 'live') {
         const f = frameAt(r, t.current)
         const pace = paceAt(r, t.current, f, teams)
@@ -124,7 +152,12 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
         }
         drawMap(view.current, r, t.current, f, pace.clutch, ids, letters)
       } else if (s.phase === 'banner' && !s.paused && now >= s.bannerUntil && !s.holdHalf) {
-        if (s.timeoutReq && !s.match.finished) {
+        const q = s.match.finished || s.timeoutReq ? null : askCoach(s.match, 0, s.picked, asked.current)
+        if (q) {
+          asked.current = [...asked.current, s.match.nextRound]
+          state.current = { ...state.current, holdHalf: true }
+          setQuestion(q)
+        } else if (s.timeoutReq && !s.match.finished) {
           state.current = { ...state.current, holdHalf: true, timeoutReq: false }
           setTimeoutReq(false)
           setSituation(analyzeTimeout(s.match, 0))
@@ -134,14 +167,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
         } else if (s.match.finished) {
           state.current = { ...state.current, phase: 'result' }
           setPhase('result')
-        } else {
-          t.current = 0
-          const next = s.match.playRound()
-          state.current = { ...state.current, round: next, phase: 'live' }
-          setRound(next)
-          setNow(0)
-          setPhase('live')
-        }
+        } else begin(s.match.playRound(), now)
       }
       if (now - lastUi > 100) {
         lastUi = now
@@ -157,6 +183,12 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
     match.playAll()
     setHalftime('off')
     setPhase('result')
+  }
+
+  const answer = (a: Answer) => {
+    match.coachCall(0, a.effect, a.note)
+    setQuestion(null)
+    resume()
   }
 
   const chooseTimeout = (o: TimeoutOption) => {
@@ -284,6 +316,11 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
             Zeitlupe · {pace.note}
           </div>
         )}
+        {hlReason && phase === 'live' && !pace.note && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-[#FF6B1A66] bg-[#0A0A0B]/85 px-3 py-1 text-[12px] font-bold whitespace-nowrap text-[#FF6B1A]">
+            {SAFE_BEFORE.includes(hlReason) ? `Highlight · ${REASON_LABEL[hlReason]}` : 'Highlight'}
+          </div>
+        )}
         {paused && phase === 'live' && (
           <div className="label absolute top-3 left-3 rounded-full bg-[#0A0A0B]/85 px-3 py-1" style={{ color: 'var(--color-ink)' }}>
             Pause
@@ -297,6 +334,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
                 {round.winner === 0 ? 'Runde an Nordwind' : `Runde an ${teams[1].name.split(' ')[0]}`}
               </div>
               <div className="text-ink-2 mt-1 text-[14px]">{REASON_TEXT[round.reason]}</div>
+              {hlReason && !SAFE_BEFORE.includes(hlReason) && <div className="text-own mt-1 text-[13px] font-bold">{REASON_LABEL[hlReason]}</div>}
               {round.number === HALF && !match.finished && <div className="text-ink-3 mt-2 text-[12px]">Halbzeit · Seitenwechsel</div>}
               {halftime === 'wait' && (
                 <div className="mt-4 flex flex-col gap-2">
@@ -358,9 +396,22 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
             {timeoutReq ? 'Nach der Runde' : `Timeout · ${match.timeoutsLeft[0]}`}
           </button>
         </div>
-        <button onClick={skip} className="border-line-strong text-ink h-11 rounded-[10px] border text-[14px] font-semibold">
-          Nur Ergebnis zeigen
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => {
+              localStorage.setItem(HL_KEY, highlights ? 'aus' : 'an')
+              setHighlights(!highlights)
+            }}
+            role="switch"
+            aria-checked={highlights}
+            className={`h-11 rounded-[10px] text-[14px] font-semibold ${highlights ? 'bg-ink text-bg' : 'border-line-strong text-ink border'}`}
+          >
+            {highlights ? 'Highlights · an' : 'Highlights · aus'}
+          </button>
+          <button onClick={skip} className="border-line-strong text-ink h-11 rounded-[10px] border text-[14px] font-semibold">
+            Nur Ergebnis zeigen
+          </button>
+        </div>
       </section>
 
       {/* Spieler */}
@@ -407,6 +458,7 @@ function MatchView({ own, opponent, seed, memory, settings, onSettings, onPlayed
         ))}
       </section>
       {editor}
+      {question && <QuestionSheet q={question} score={match.score} nextRound={match.nextRound} onPick={answer} />}
       {situation && (
         <TimeoutScreen
           situation={situation}
@@ -469,6 +521,40 @@ function richText(e: RoundEvent, teams: [Team, Team]): ReactNode {
       {name(e.killer)} erledigt {name(e.victim)} · {WEAPON_NAME[e.weapon]}
       {e.trade ? ' · Trade' : ''}
     </>
+  )
+}
+
+/** mrtz kommt zwischen zwei Runden mit einer Frage */
+function QuestionSheet({ q, score, nextRound, onPick }: { q: Question; score: [number, number]; nextRound: number; onPick: (a: Answer) => void }) {
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#0A0A0B]/70">
+      <section
+        className="border-line-strong bg-surface w-full max-w-[430px] rounded-t-[20px] border-t px-5 pt-5"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 20px)' }}
+      >
+        <div className="label flex justify-between">
+          <span className="text-own">mrtz fragt</span>
+          <span>
+            {score[0]}:{score[1]} · vor Runde {nextRound}
+          </span>
+        </div>
+        <p className="text-ink-2 mt-3 text-[15px] leading-snug">{q.lage}</p>
+        <p className="font-cond mt-2 text-[26px] leading-tight font-bold">{q.quote}</p>
+        <div className="mt-4 flex flex-col gap-2">
+          {q.answers.map((a, i) => (
+            <button
+              key={a.id}
+              onClick={() => onPick(a)}
+              className={`flex min-h-[54px] items-center justify-between gap-3 rounded-[12px] px-4 text-left ${i === 0 ? 'bg-own text-[#0A0A0B]' : 'border-line-strong border'}`}
+            >
+              <span className="text-[16px] font-bold">{a.label}</span>
+              <span className={`text-[12px] font-semibold ${i === 0 ? 'opacity-70' : 'text-ink-3'}`}>{a.by}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-ink-3 mt-3 text-[12px]">Gilt für die nächsten vier Runden. Kostet kein Timeout.</p>
+      </section>
+    </div>
   )
 }
 

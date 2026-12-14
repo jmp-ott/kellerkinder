@@ -108,6 +108,14 @@ Gemessen (im Labor, gegen Standard-Verteidigung): Auf B gewinnt eine Zange aus z
 
 Offen: Die Verteidigung genauso (Spieler auf Plätze stellen), Timeout-Vorschlag „Ab jetzt Setup X“, Platz A ist mit jedem Setup deutlich schwerer als B.
 
+## Highlights und Fragen von mrtz (seit 14.12.2026)
+
+Anlass: Das Vorbereiten mit dem Taktikbuch trägt, das Zuschauen war langweilig.
+
+- **Highlights** (an als Start, abschaltbar): Gezeigt werden nur sehenswerte Runden. Das sind Pistolenrunden, Runden nach deiner Entscheidung, Clutches, Siege mit wenig Geld, Retakes allein, gerissene Serien, Matchball und letzte Runde. Etwa 7 von 21 Runden, dazu die Runden nach den Fragen. Sie starten kurz vor dem ersten Kampf. Die übrigen Runden erscheinen nur kurz als Ergebnis. Was den Ausgang verraten würde, steht erst danach im Ergebnis.
+- **mrtz fragt** zwischen zwei Runden, höchstens viermal pro Match, mit mindestens drei Runden Abstand, nur bei echten Mustern. Es gibt drei Anlässe: Der Gegner stapelt euer Ziel, dein Setup hat zweimal in Folge verloren, oder der Gegner kommt dreimal gleich auf denselben Platz. Zwei Antworten, die Wahl gilt vier Runden und kostet kein Timeout.
+- Gemessen (450 Matches): etwa 3 Fragen pro Match. Immer mrtz folgen: 51 % Matchpunkte, immer dranbleiben 47 %, ohne Fragen 48 %. Wer im Nachhinein immer die bessere Antwort wählt, kommt auf 63 %, darin steckt aber auch Glück. Es gibt also keine Antwort, die immer stimmt.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:
