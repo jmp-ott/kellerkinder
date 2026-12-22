@@ -1,8 +1,7 @@
 // Malt den Hafen bei Nacht einmal auf eine Leinwand. Die Karte in der Runde ist dieses Bild plus Licht.
 
-import { FLOORS, MAP_SIZE } from '../sim/map'
+import { HALLE, MAP_SIZE, OBSTACLES, OUTER, type Rect } from '../sim/map'
 import { createRng } from '../sim/rng'
-import { BLOCKS, OUTER } from './vision'
 
 const CONTAINER = ['#7a3b2a', '#2f5563', '#4a5a3c', '#6b5a35', '#3c4560', '#5c3440', '#515862']
 
@@ -71,7 +70,7 @@ export function paintHarbour(scale: number): HTMLCanvasElement {
 
   // Beton
   const floor = new Path2D()
-  for (const [x, y, w, h] of FLOORS) floor.rect(x, y, w, h)
+  floor.rect(...OUTER)
   g.save()
   g.clip(floor)
   g.fillStyle = '#5c5e66'
@@ -115,12 +114,14 @@ export function paintHarbour(scale: number): HTMLCanvasElement {
   }
   // Pfützen, in denen sich der Himmel spiegelt
   for (const [x, y, w, h] of [
-    [182, 236, 13, 6],
-    [60, 222, 7, 13],
-    [258, 52, 15, 5],
-    [312, 196, 6, 14],
-    [112, 308, 14, 5],
-    [120, 188, 12, 4],
+    [180, 262, 13, 6],
+    [38, 214, 6, 12],
+    [262, 70, 15, 5],
+    [294, 216, 6, 12],
+    [138, 308, 14, 5],
+    [92, 184, 12, 4],
+    [114, 132, 5, 11],
+    [238, 306, 10, 5],
   ]) {
     const p = g.createLinearGradient(x - w, y - h, x + w, y + h)
     p.addColorStop(0, 'rgba(70,110,135,0.75)')
@@ -130,31 +131,95 @@ export function paintHarbour(scale: number): HTMLCanvasElement {
     g.ellipse(x, y, w, h, 0.2, 0, 7)
     g.fill()
   }
-  // Fahrbahnmarkierung
+  // Schienen des Krans und Fahrbahnmarkierung
+  for (const y of [173, 193]) {
+    g.fillStyle = 'rgba(10,10,14,0.6)'
+    g.fillRect(28, y - 1.6, 172, 3.2)
+    g.fillStyle = 'rgba(150,155,168,0.5)'
+    g.fillRect(28, y - 0.5, 172, 1)
+  }
   g.strokeStyle = 'rgba(235,225,190,0.28)'
   g.lineWidth = 1.2
   g.setLineDash([9, 8])
   g.beginPath()
-  g.moveTo(179, 90)
-  g.lineTo(179, 268)
-  g.moveTo(150, 298)
-  g.lineTo(212, 298)
-  g.moveTo(308, 100)
-  g.lineTo(308, 215)
-  g.moveTo(50, 142)
-  g.lineTo(50, 262)
-  g.moveTo(146, 60)
-  g.lineTo(280, 60)
+  g.moveTo(176, 88)
+  g.lineTo(176, 268)
+  g.moveTo(66, 297)
+  g.lineTo(190, 297)
+  g.moveTo(308, 92)
+  g.lineTo(308, 236)
+  g.moveTo(46, 122)
+  g.lineTo(46, 262)
+  g.moveTo(164, 62)
+  g.lineTo(284, 62)
   g.stroke()
   g.setLineDash([])
 
+  // Hallenboden: glatter und wärmer, mit Fahrspur
+  {
+    const [x, y, w, h] = HALLE
+    g.fillStyle = '#4b4741'
+    g.fillRect(x, y, w, h)
+    for (let k = 0; k < 9; k++) {
+      g.fillStyle = k % 2 ? 'rgba(255,235,200,0.05)' : 'rgba(0,0,0,0.12)'
+      g.fillRect(x, y + (k * h) / 9, w, h / 9)
+    }
+    g.strokeStyle = 'rgba(240,190,60,0.5)'
+    g.lineWidth = 1.4
+    g.beginPath()
+    g.moveTo(209, 198)
+    g.lineTo(230, 198)
+    g.lineTo(230, 241)
+    g.moveTo(209, 140)
+    g.lineTo(277, 140)
+    g.moveTo(230, 162)
+    g.lineTo(277, 162)
+    g.moveTo(230, 162)
+    g.lineTo(230, 178)
+    g.lineTo(256, 178)
+    g.lineTo(256, 241)
+    g.stroke()
+    for (let i = 0; i < 9; i++) {
+      const px = rand(x + 10, x + w - 10)
+      const py = rand(y + 10, y + h - 10)
+      const r = rand(4, 11)
+      const o = g.createRadialGradient(px, py, 0, px, py, r)
+      o.addColorStop(0, 'rgba(10,8,6,0.5)')
+      o.addColorStop(1, 'rgba(10,8,6,0)')
+      g.fillStyle = o
+      g.fillRect(px - r, py - r, r * 2, r * 2)
+    }
+  }
+  // Schwellen in den Toren
+  for (const [x, y, w, h] of [
+    [200, 171, 7, 26],
+    [279, 137, 7, 26],
+    [231, 243, 26, 7],
+  ] as Rect[]) {
+    g.save()
+    g.beginPath()
+    g.rect(x, y, w, h)
+    g.clip()
+    g.fillStyle = '#17150f'
+    g.fillRect(x, y, w, h)
+    g.strokeStyle = 'rgba(240,180,40,0.7)'
+    g.lineWidth = 2
+    for (let k = -30; k < 60; k += 6) {
+      g.beginPath()
+      g.moveTo(x + k, y + 30)
+      g.lineTo(x + k + 30, y)
+      g.stroke()
+    }
+    g.restore()
+  }
+
   // Bombenplätze: Warnstreifen und großer Buchstabe auf dem Boden
   for (const [x, y, letter, cx, cy] of [
-    [30, 40, 'A', 62, 63],
-    [218, 278, 'B', 292, 299],
+    [30, 40, 'A', 58, 61],
+    [252, 254, 'B', 296, 298],
   ] as [number, number, string, number, number][]) {
-    const w = letter === 'A' ? 108 : 110
-    const h = 40
+    const w = letter === 'A' ? 70 : 76
+    const h = letter === 'A' ? 50 : 64
     g.fillStyle = 'rgba(255,107,26,0.14)'
     g.fillRect(x, y, w, h)
     g.save()
@@ -186,64 +251,72 @@ export function paintHarbour(scale: number): HTMLCanvasElement {
   }
   g.restore()
 
-  // Schlagschatten der Blöcke
+  // Schlagschatten: Hohes wirft lange, Niedriges kurze
   g.save()
   g.clip(floor)
-  g.shadowColor = 'rgba(0,0,0,0.95)'
-  g.shadowBlur = 9 * scale
-  g.shadowOffsetX = 5 * scale
-  g.shadowOffsetY = 6 * scale
   g.fillStyle = '#000'
-  for (const [x, y, w, h] of BLOCKS) g.fillRect(x, y, w, h)
+  for (const { rect, hoch } of OBSTACLES) {
+    g.shadowColor = `rgba(0,0,0,${hoch ? 0.95 : 0.8})`
+    g.shadowBlur = (hoch ? 9 : 4) * scale
+    g.shadowOffsetX = (hoch ? 5 : 2) * scale
+    g.shadowOffsetY = (hoch ? 6 : 2.5) * scale
+    g.fillRect(...rect)
+  }
   g.restore()
 
-  // Containerstapel als Wände
-  for (const [bx, by, bw, bh] of BLOCKS) {
-    g.fillStyle = '#0d0d10'
-    g.fillRect(bx, by, bw, bh)
-    const tall = bh > bw * 1.4
-    const cw = tall ? bw / 4 : bw
-    const rows = tall ? 4 : 5
-    const ch = tall ? bh / 4 : bh / rows
-    for (let r = 0; r < rows; r++)
-      for (let k = 0; k < (tall ? 4 : 2); k++) {
-        const w = tall ? cw : bw / 2
-        const x = bx + k * w
-        const y = by + r * ch
-        crate(g, x + 0.8, y + 0.8, w - 1.6, ch - 1.6, CONTAINER[rng.int(0, CONTAINER.length - 1)], !tall, rand)
+  for (const { rect, art } of OBSTACLES) {
+    const [x, y, w, h] = rect
+    if (art === 'container') stack(g, rect, rng, rand)
+    else if (art === 'hallenwand') {
+      g.fillStyle = '#6e6a64'
+      g.fillRect(x, y, w, h)
+      g.fillStyle = 'rgba(255,255,255,0.22)'
+      g.fillRect(x, y, w, 1.1)
+      g.fillRect(x, y, 1.1, h)
+      g.fillStyle = 'rgba(0,0,0,0.4)'
+      g.fillRect(x, y + h - 1.3, w, 1.3)
+      g.fillRect(x + w - 1.3, y, 1.3, h)
+    } else if (art === 'regal') {
+      g.fillStyle = '#23262c'
+      g.fillRect(x, y, w, h)
+      for (let k = 0; k < Math.floor(w / 7); k++) {
+        g.fillStyle = ['#8a6a3f', '#a07c4a', '#5d6f7d', '#7a5a34'][rng.int(0, 3)]
+        g.fillRect(x + 1.4 + k * 7, y + rand(1, 2), 5.4, h - 3.4)
+        g.fillStyle = 'rgba(255,255,255,0.18)'
+        g.fillRect(x + 1.4 + k * 7, y + 2, 5.4, 1)
       }
-    g.strokeStyle = 'rgba(255,255,255,0.22)'
-    g.lineWidth = 0.8
-    g.beginPath()
-    g.moveTo(bx, by + bh)
-    g.lineTo(bx, by)
-    g.lineTo(bx + bw, by)
-    g.stroke()
+      g.strokeStyle = '#d9722a'
+      g.lineWidth = 1.2
+      g.strokeRect(x + 0.6, y + 0.6, w - 1.2, h - 1.2)
+    } else if (art === 'stapel') crates(g, rect, '#6d5234', true)
+    else if (art === 'kisten') crates(g, rect, '#94713f', false)
+    else if (art === 'beton') barrier(g, rect)
+    else forklift(g, rect)
   }
 
-  // Portalkran über dem oberen Block
+  // Portalkran: steht auf den Schienen über der Gasse
   g.save()
   g.shadowColor = 'rgba(0,0,0,0.8)'
   g.shadowBlur = 5 * scale
   g.shadowOffsetX = 5 * scale
   g.shadowOffsetY = 7 * scale
   g.strokeStyle = '#c98a1f'
-  g.lineWidth = 2.6
-  g.strokeRect(84, 98, 62, 13)
-  g.lineWidth = 1
+  g.lineWidth = 2.2
+  g.strokeRect(75, 147, 74, 9)
+  g.lineWidth = 0.9
   g.beginPath()
-  for (let x = 84; x < 146; x += 7.75) {
-    g.moveTo(x, 98)
-    g.lineTo(x + 7.75, 111)
-    g.moveTo(x + 7.75, 98)
-    g.lineTo(x, 111)
+  for (let x = 75; x < 148; x += 7.4) {
+    g.moveTo(x, 147)
+    g.lineTo(x + 7.4, 156)
+    g.moveTo(x + 7.4, 147)
+    g.lineTo(x, 156)
   }
   g.stroke()
   g.fillStyle = '#e0a02c'
-  g.fillRect(108, 94, 15, 21)
+  g.fillRect(82, 143, 14, 17)
   g.restore()
   g.fillStyle = '#2a2014'
-  g.fillRect(111, 98, 9, 6)
+  g.fillRect(85, 146, 8, 5)
   return c
 }
 
@@ -273,4 +346,98 @@ function crate(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   g.strokeStyle = 'rgba(0,0,0,0.6)'
   g.lineWidth = 0.8
   g.strokeRect(x, y, w, h)
+}
+
+type Rand = (a: number, b: number) => number
+
+/** Ein Block aus Containern, die längs zur langen Seite stehen */
+function stack(g: CanvasRenderingContext2D, [bx, by, bw, bh]: Rect, rng: ReturnType<typeof createRng>, rand: Rand) {
+  g.fillStyle = '#0d0d10'
+  g.fillRect(bx, by, bw, bh)
+  const wide = bw > bh
+  const cols = Math.max(1, Math.round(bw / (wide ? 40 : 17)))
+  const rows = Math.max(1, Math.round(bh / (wide ? 15 : 38)))
+  const w = bw / cols
+  const h = bh / rows
+  for (let r = 0; r < rows; r++)
+    for (let k = 0; k < cols; k++) crate(g, bx + k * w + 0.7, by + r * h + 0.7, w - 1.4, h - 1.4, CONTAINER[rng.int(0, CONTAINER.length - 1)], wide, rand)
+  g.strokeStyle = 'rgba(255,255,255,0.22)'
+  g.lineWidth = 0.8
+  g.beginPath()
+  g.moveTo(bx, by + bh)
+  g.lineTo(bx, by)
+  g.lineTo(bx + bw, by)
+  g.stroke()
+}
+
+/** Holzkisten, hoch gestapelt oder nur brusthoch */
+function crates(g: CanvasRenderingContext2D, [x, y, w, h]: Rect, color: string, tall: boolean) {
+  const cw = w / 2
+  const ch = h / 2
+  for (let i = 0; i < 4; i++) {
+    const cx = x + (i % 2) * cw
+    const cy = y + (i > 1 ? ch : 0)
+    g.fillStyle = color
+    g.fillRect(cx, cy, cw, ch)
+    g.fillStyle = `rgba(0,0,0,${[0, 0.14, 0.2, 0.08][i]})`
+    g.fillRect(cx, cy, cw, ch)
+    g.strokeStyle = 'rgba(30,18,8,0.8)'
+    g.lineWidth = 0.7
+    g.strokeRect(cx + 0.4, cy + 0.4, cw - 0.8, ch - 0.8)
+    g.beginPath()
+    g.moveTo(cx + 1, cy + 1)
+    g.lineTo(cx + cw - 1, cy + ch - 1)
+    g.stroke()
+    g.fillStyle = 'rgba(255,240,210,0.22)'
+    g.fillRect(cx + 0.8, cy + 0.8, cw - 1.6, 0.8)
+  }
+  if (!tall) return
+  // Oberste Lage: kleiner und heller, dadurch wirkt der Stapel hoch
+  g.fillStyle = '#87683f'
+  g.fillRect(x + w * 0.18, y + h * 0.12, w * 0.6, h * 0.62)
+  g.strokeStyle = 'rgba(30,18,8,0.9)'
+  g.strokeRect(x + w * 0.18, y + h * 0.12, w * 0.6, h * 0.62)
+}
+
+/** Betonsperre mit Warnstreifen auf der Oberkante */
+function barrier(g: CanvasRenderingContext2D, [x, y, w, h]: Rect) {
+  const wide = w > h
+  g.fillStyle = '#8d9098'
+  g.fillRect(x, y, w, h)
+  g.fillStyle = 'rgba(0,0,0,0.3)'
+  if (wide) g.fillRect(x, y + h * 0.68, w, h * 0.32)
+  else g.fillRect(x + w * 0.68, y, w * 0.32, h)
+  const n = 4
+  for (let k = 0; k < n; k++) {
+    g.fillStyle = k % 2 ? '#f1ece2' : '#e0561f'
+    if (wide) g.fillRect(x + 0.8 + (k * (w - 1.6)) / n, y + h * 0.3, (w - 1.6) / n, h * 0.34)
+    else g.fillRect(x + w * 0.3, y + 0.8 + (k * (h - 1.6)) / n, w * 0.34, (h - 1.6) / n)
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.55)'
+  g.lineWidth = 0.7
+  g.strokeRect(x, y, w, h)
+}
+
+function forklift(g: CanvasRenderingContext2D, [x, y, w, h]: Rect) {
+  g.fillStyle = '#9aa0aa'
+  g.fillRect(x + w * 0.22, y, w * 0.12, h * 0.36)
+  g.fillRect(x + w * 0.66, y, w * 0.12, h * 0.36)
+  g.fillStyle = '#101013'
+  for (const [a, b] of [
+    [0, 0.38],
+    [0.84, 0.38],
+    [0, 0.76],
+    [0.84, 0.76],
+  ])
+    g.fillRect(x + w * a, y + h * b, w * 0.16, h * 0.2)
+  g.fillStyle = '#e8a51d'
+  g.beginPath()
+  g.roundRect(x + w * 0.1, y + h * 0.3, w * 0.8, h * 0.7, 2)
+  g.fill()
+  g.fillStyle = '#1d1a14'
+  g.beginPath()
+  g.roundRect(x + w * 0.24, y + h * 0.42, w * 0.52, h * 0.34, 1.5)
+  g.fill()
+  g.fillStyle = 'rgba(255,255,255,0.3)'
+  g.fillRect(x + w * 0.14, y + h * 0.32, w * 0.72, 0.8)
 }

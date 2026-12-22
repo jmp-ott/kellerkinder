@@ -1,23 +1,22 @@
 import { useState } from 'react'
-import { EDGES, MAP_SIZE, NODES } from '../sim/map'
 import { AUFGABE_NAME, AUFGABE_TEXT, ROLE_TASK, WEG_NAME, fit, type AttackSetup, type Aufgabe, type Weg } from '../sim/setup'
-import type { Level, Player, Target } from '../sim/types'
+import type { Level, Player, Target, Team } from '../sim/types'
+import { AttackMap } from './TacticMap'
 
-const WEGE: Weg[] = ['A_unten', 'A_mitte', 'B_mitte', 'B_unten']
+const WEGE: Weg[] = ['A_unten', 'B_unten', 'A_gasse', 'B_gasse', 'A_mitte', 'B_mitte']
 const AUFGABEN: Aufgabe[] = ['erster', 'nach', 'lurk', 'linie', 'laerm']
-/** Wo die Spieler eines Wegs auf der Karte warten */
-const WAIT: Record<Weg, string> = { A_unten: 'TL', A_mitte: 'MT', B_unten: 'TB', B_mitte: 'M' }
 const ROLE_NAME = { igl: 'Ingame-Leader', awp: 'AWP', entry: 'Entry', support: 'Support', lurker: 'Lurker' }
 
 interface Props {
   setup: AttackSetup
-  players: Player[]
+  team: Team
   onSave: (s: AttackSetup) => void
   onDelete?: () => void
   onClose: () => void
 }
 
-export default function PlaybookEditor({ setup, players, onSave, onDelete, onClose }: Props) {
+export default function PlaybookEditor({ setup, team, onSave, onDelete, onClose }: Props) {
+  const { players } = team
   const [s, setS] = useState(setup)
   const [open, setOpen] = useState<string | null>(null)
   const order = (p: Player) => s.orders[p.id] ?? { weg: 'B_unten' as Weg, aufgabe: 'nach' as Aufgabe }
@@ -42,7 +41,7 @@ export default function PlaybookEditor({ setup, players, onSave, onDelete, onClo
           aria-label="Name des Setups"
         />
 
-        <MiniMap setup={s} players={players} />
+        <AttackMap setup={s} team={team} onSetup={setS} />
 
         <Segment
           label="Ziel"
@@ -149,75 +148,6 @@ function FitDot({ f }: { f: number }) {
   const color = f >= 0.3 ? '#3DDC84' : f >= -0.3 ? '#FFB020' : '#FF4D4D'
   const text = f >= 0.3 ? 'spielt hier besser' : f >= -0.3 ? 'wie gewohnt' : 'spielt hier schlechter'
   return <span aria-label={text} title={text} className="h-3 w-3 flex-none rounded-full" style={{ background: color }} />
-}
-
-/** Kleine Karte: Wo wartet wer, und wohin geht es */
-function MiniMap({ setup, players }: { setup: AttackSetup; players: Player[] }) {
-  const k = 300 / MAP_SIZE
-  const groups: Record<string, Player[]> = {}
-  for (const p of players) {
-    const w = setup.orders[p.id]?.weg ?? 'B_unten'
-    ;(groups[w] ??= []).push(p)
-  }
-  const site = (id: 'A' | 'B') => {
-    const n = NODES[id]
-    const hit = setup.ziel === id
-    return (
-      <g key={id}>
-        <circle cx={n.x * k} cy={n.y * k} r={24} fill={hit ? 'rgba(255,107,26,0.18)' : 'rgba(255,255,255,0.04)'} stroke={hit ? '#FF6B1A' : '#2A2A2E'} />
-        <text
-          x={n.x * k}
-          y={n.y * k + 7}
-          textAnchor="middle"
-          fill={hit ? '#FF6B1A' : '#9A9AA2'}
-          fontSize="20"
-          fontWeight="800"
-          fontFamily="Barlow Condensed, sans-serif"
-        >
-          {id}
-        </text>
-      </g>
-    )
-  }
-  return (
-    <svg
-      viewBox="0 0 300 300"
-      className="border-line mt-4 w-full rounded-[14px] border bg-[#111113]"
-      role="img"
-      aria-label="Karte mit den Wartepunkten der Spieler"
-    >
-      {EDGES.map(([a, b]) => (
-        <line
-          key={a + b}
-          x1={NODES[a].x * k}
-          y1={NODES[a].y * k}
-          x2={NODES[b].x * k}
-          y2={NODES[b].y * k}
-          stroke="#2A2A2E"
-          strokeWidth="10"
-          strokeLinecap="round"
-        />
-      ))}
-      {site('A')}
-      {site('B')}
-      {(Object.keys(groups) as Weg[]).map((w) => {
-        const n = NODES[WAIT[w]]
-        return groups[w].map((p, i) => {
-          const x = n.x * k + (i - (groups[w].length - 1) / 2) * 22
-          const y = n.y * k
-          const task = setup.orders[p.id]?.aufgabe
-          return (
-            <g key={p.id}>
-              <circle cx={x} cy={y} r={9} fill={task === 'laerm' ? '#FFB020' : task === 'lurk' ? '#9A9AA2' : '#FF6B1A'} stroke="#0A0A0B" strokeWidth="2" />
-              <text x={x} y={y + (i % 2 ? 22 : -14)} textAnchor="middle" fill="#F2F2F2" fontSize="11" fontWeight="600">
-                {p.nick}
-              </text>
-            </g>
-          )
-        })
-      })}
-    </svg>
-  )
 }
 
 function Segment({ label, options, value, onPick }: { label: string; options: string[]; value: number; onPick: (i: number) => void }) {

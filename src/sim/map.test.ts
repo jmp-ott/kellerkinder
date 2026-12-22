@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aiEinstudiert, aiPlanner, simplePlanner } from './ai'
-import { EDGES, NODES, SPOTS, isFloor } from './map'
+import { snapToFloor, walkPath } from './command'
+import { EDGES, NODES, SPOTS, clearLine, inCover, isFloor, seeLine } from './map'
 import { DEFAULT_RULES, simulateMatch } from './match'
 import { AI_TEAMS, NORDWIND } from './teams'
 
@@ -20,6 +21,29 @@ describe('Map Hafen', () => {
         expect(isFloor(x, y, 8), `${p.name} nach ${q.name}`).toBe(true)
       }
     }
+  })
+
+  it('jeder Punkt der Karte ist mit einem Befehl erreichbar', () => {
+    const from = NODES.TS
+    for (let x = 32; x < 330; x += 9)
+      for (let y = 42; y < 320; y += 9) {
+        const to = snapToFloor(x, y)
+        let p = { x: from.x, y: from.y }
+        for (const q of walkPath(from, to)) {
+          expect(clearLine(p.x, p.y, q.x, q.y), `nach ${to.x}, ${to.y}`).toBe(true)
+          p = q
+        }
+        expect(p).toMatchObject(to)
+      }
+  })
+
+  it('über niedrige Deckung sieht man hinweg, dahinter ist man geschützt', () => {
+    // A1 steht hinter der Betonsperre, der Angreifer kommt vom Kranaufgang
+    expect(clearLine(37, 80, 37, 130)).toBe(false)
+    expect(seeLine(37, 80, 37, 130)).toBe(true)
+    expect(inCover(37, 80, 37, 130)).toBe(true)
+    expect(inCover(37, 130, 37, 80)).toBe(false)
+    expect(seeLine(118, 130, 176, 130)).toBe(false)
   })
 
   it('kein Spieler läuft im Match durch eine Wand', () => {

@@ -1,16 +1,9 @@
 // Sichtflächen für das Licht auf der Karte: Strahlen vom Spieler bis zur nächsten Wand.
 
+import { OBSTACLES, OUTER } from '../sim/map'
 import { SMOKE_RADIUS, type Smoke } from '../sim/command'
 
 type Seg = [number, number, number, number]
-
-/** Häuserblöcke und Außenrand: das Gegenstück zu FLOORS in der Simulation */
-export const BLOCKS: [number, number, number, number][] = [
-  [72, 82, 86, 86],
-  [72, 198, 86, 78],
-  [200, 82, 86, 194],
-]
-export const OUTER: [number, number, number, number] = [28, 38, 302, 282]
 
 const rectSegs = ([x, y, w, h]: [number, number, number, number]): Seg[] => [
   [x, y, x + w, y],
@@ -18,7 +11,8 @@ const rectSegs = ([x, y, w, h]: [number, number, number, number]): Seg[] => [
   [x + w, y + h, x, y + h],
   [x, y + h, x, y],
 ]
-const WALLS: Seg[] = [...BLOCKS, OUTER].flatMap(rectSegs)
+/** Nur was hoch ist, nimmt die Sicht */
+const WALLS: Seg[] = [...OBSTACLES.filter((o) => o.hoch).map((o) => o.rect), OUTER].flatMap(rectSegs)
 
 const smokeSegs = (s: Smoke): Seg[] => {
   const r = SMOKE_RADIUS - 5

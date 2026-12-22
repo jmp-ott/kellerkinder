@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeRound } from '../sim/debrief'
 import { reaction, snapToFloor, type LiveControl, type Request } from '../sim/command'
-import { dist } from '../sim/map'
+import { coverNear, dist } from '../sim/map'
 import type { Match, OpenRound } from '../sim/match'
 import { BOMB_TIME, DT, type Agent, type Point } from '../sim/round'
 import { BUY_NAME, REASON_TEXT, TACTIC_NAME, WEAPON_NAME, clock } from '../sim/texts'
@@ -52,6 +52,7 @@ function statusOf(a: Agent, c: LiveControl, t: number): string {
   if (a.inContact && t > 0) return 'im Kampf'
   if (c.orders.has(a.p.id)) return 'hört dich'
   if (a.way.length) return a.manual ? 'unterwegs' : 'nach Plan'
+  if (t > 0 && coverNear(a.x, a.y)) return 'in Deckung'
   return a.manual ? 'hält' : 'nach Plan'
 }
 
@@ -410,7 +411,9 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
             <div className={`font-cond text-[40px] leading-none font-extrabold ${log.winner === 0 ? 'text-own' : 'text-enemy'}`}>
               {log.winner === 0 ? 'Runde gewonnen' : `Runde an ${opp}`}
             </div>
-            <div className="text-ink-2 mt-1 text-[14px]">{REASON_TEXT[log.reason].replace(/^./, (x) => x.toUpperCase())}</div>
+            <div className="text-ink-2 mt-1 text-[14px]">
+              {log.reason === 'eliminiert' && log.winner !== 0 ? 'Dein Team ist ausgeschaltet' : REASON_TEXT[log.reason].replace(/^./, (x) => x.toUpperCase())}
+            </div>
           </div>
         )}
       </section>
@@ -482,7 +485,7 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
               >
                 <span className="text-[14px] leading-none font-bold">{a.nick}</span>
                 <span
-                  className={`mt-[5px] w-full truncate text-center text-[11px] leading-none ${sel ? 'opacity-70' : a.status === 'im Kampf' ? 'text-bad font-bold' : 'text-ink-3'}`}
+                  className={`mt-[4px] w-full truncate text-center text-[11px] leading-[13px] ${sel ? 'opacity-70' : a.status === 'im Kampf' ? 'text-bad font-bold' : 'text-ink-3'}`}
                 >
                   {a.awp && a.alive && phase === 'plan' ? 'AWP' : a.status}
                 </span>
@@ -602,7 +605,7 @@ function Cmd({ top, sub, onClick, on = false, off = false }: { top: string; sub:
       className={`flex h-[58px] min-w-0 flex-col items-center justify-center rounded-[10px] border px-1 disabled:opacity-35 ${on ? 'border-[#FFC53D] bg-[#FFC53D] text-[#0A0A0B]' : 'border-line-strong bg-surface-2'}`}
     >
       <span className="text-[14px] leading-none font-bold">{top}</span>
-      <span className={`mt-[5px] w-full truncate text-center text-[11px] leading-none ${on ? 'opacity-70' : 'text-ink-3'}`}>{sub}</span>
+      <span className={`mt-[4px] w-full truncate text-center text-[11px] leading-[13px] ${on ? 'opacity-70' : 'text-ink-3'}`}>{sub}</span>
     </button>
   )
 }

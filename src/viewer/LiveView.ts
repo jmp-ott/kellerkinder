@@ -3,7 +3,7 @@
 
 import { Application, BlurFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Text, Texture } from 'pixi.js'
 import { FLASH_RADIUS, GHOST_TIME, NEAR_RANGE, SMOKE_RADIUS, SMOKE_TIME, THROW_RANGE, VIEW_ANGLE, VIEW_RANGE, walkPath, type LiveControl } from '../sim/command'
-import { MAP_SIZE, NODES, SITE_RADIUS, dist } from '../sim/map'
+import { MAP_SIZE, NODES, SITE_RADIUS, coverNear, dist } from '../sim/map'
 import type { Agent, LiveRound, Point } from '../sim/round'
 import { paintHarbour } from './harbour'
 import { visionPoly } from './vision'
@@ -73,12 +73,14 @@ function puffTexture(): Texture {
 
 /** Lampen im Hafen, die auch ohne Spieler leuchten */
 const LAMPS: [number, number, number, number][] = [
-  [34, 246, 0xffb45e, 44],
-  [179, 44, 0xffc27a, 50],
-  [324, 128, 0xffb45e, 46],
-  [179, 262, 0x9fd0ff, 44],
-  [110, 174, 0xffb45e, 34],
+  [34, 262, 0xffb45e, 44],
+  [178, 44, 0xffc27a, 50],
+  [324, 122, 0xffb45e, 46],
+  [158, 262, 0x9fd0ff, 44],
+  [100, 174, 0xffb45e, 34],
   [228, 314, 0xffc27a, 40],
+  [270, 184, 0xffe2b0, 40],
+  [213, 137, 0xffe2b0, 30],
 ]
 
 /** Ohne diesen Sprung zieht PixiJS einen Strich vom letzten Punkt zum Bogen */
@@ -432,7 +434,8 @@ export class LiveView {
         const a = own.find((x) => x.p.id === id)
         if (a?.alive) this.route(top, at.get(id)!, walkPath(a, to), time, 0xffffff, 0.95)
       }
-      this.target(top, to, time, 0xffffff)
+      // Grün heißt: Hier gibt es Deckung
+      this.target(top, to, time, coverNear(to.x, to.y) ? 0x3ddc84 : 0xffffff)
     }
 
     // ---------- Befehle ----------

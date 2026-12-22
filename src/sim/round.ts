@@ -2,7 +2,22 @@
 // Ergebnis ist ein Protokoll (Bilder und Ereignisse), das der Viewer nur abspielt.
 
 import { LiveControl, type Command, type Request, type Smoke } from './command'
-import { NODES, RETAKE_STAGE, ROUTES, SITE_RADIUS, SPOTS, T_SIDE, clearLine, dist, nearestReachableNode, shortestPath, zoneName, type Spot } from './map'
+import {
+  NODES,
+  RETAKE_STAGE,
+  ROUTES,
+  SITE_RADIUS,
+  SPOTS,
+  T_SIDE,
+  clearLine,
+  dist,
+  inCover,
+  nearestReachableNode,
+  seeLine,
+  shortestPath,
+  zoneName,
+  type Spot,
+} from './map'
 import type { Rng } from './rng'
 import { ROLE_TASK, classify, fit, setupFromTactic, templateOrders, type Aufgabe, type Order } from './setup'
 import type { AttackTactic, EndReason, Equip, Frame, Player, RoundEvent, Side, SidePlan, Site, Team } from './types'
@@ -20,19 +35,21 @@ const BASE_SPEED = 15
 /** Stellschrauben der Balance an einem Ort */
 export const TUNING = {
   /** Je größer, desto mehr Zufall in jedem Duell */
-  duelSpread: 3.2,
+  duelSpread: 3.7,
   /** Wie stark die Spielerwerte ins Duell eingehen */
   skillWeight: 0.13,
   equip: { eco: 0, pistol: 0.8, force: 2.0, full: 3, awp: 3 } as Record<Equip, number>,
-  hold: 2.9,
-  holdForward: 2.9,
+  hold: 3.2,
+  holdForward: 2.5,
   utility: 1.0,
+  /** In geführten Angriffen fliegen echte Granaten, der Wert zählt dort nicht zusätzlich */
+  ledUtility: 0,
   coordination: 0.25,
   entry: 0.3,
   /** Wie stark die Passung von Spieler und Aufgabe wirkt */
   fit: 1,
   /** Vorteil, wenn Angreifer aus zwei Richtungen auf den Platz kommen */
-  zange: 1.5,
+  zange: 1.2,
   /** Nachteil der AWP, wenn ihr Träger läuft */
   awpClose: 3,
   lurker: 0.35,
@@ -40,22 +57,24 @@ export const TUNING = {
   trade: 0.8,
   resolvePerTick: 0.55,
   /** Wer im Rush rennt, trifft schlechter */
-  rushRun: 0.6,
+  rushRun: 0.3,
   /** Wie gut der Angreifer zu Rundenbeginn und beim späten Default die Verteidigung liest */
   readStart: 0,
   readLate: 0,
   /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
-  aggrVsRush: 3,
+  aggrVsRush: 2.4,
   /** Vorteil für Verteidiger, die zu dritt auf einem Platz halten */
   crossfire: 0.4,
   /** Vorteil beim gemeinsamen Retake aus einem Stack */
   retake: 1.2,
   /** Geblendet trifft man kaum */
-  blind: 4,
+  blind: 2.8,
   /** Unter Beschuss trifft man schlechter, nur in geführten Runden */
   press: 0.7,
   /** ... stehen aber gegen langsame Angriffe offen */
-  aggrExposed: 0,
+  aggrExposed: 0.8,
+  /** Wer hinter niedriger Deckung steht, ist schwerer zu treffen */
+  cover: 0.9,
 }
 
 export interface TeamInRound {
@@ -72,6 +91,8 @@ export interface RoundSetup {
   teams: [TeamInRound, TeamInRound]
   tIdx: 0 | 1
   rng: Rng
+  /** Trockenübung: Der Angriff läuft ohne Gegner ab */
+  dry?: boolean
 }
 
 export interface RoundOutcome {
@@ -154,12 +175,24 @@ export type { Command, Request }
 
 /** Wo die Täuscher Druck machen: nah genug für Lärm, weit genug für keinen Kampf */
 const FAKE_POINT: Record<Site, { x: number; y: number; node: string }> = {
-  A: { x: 50, y: 156, node: 'TL' },
-  B: { x: 200, y: 300, node: 'MB' },
+  A: { x: 50, y: 158, node: 'TL' },
+  B: { x: 190, y: 287, node: 'MB' },
 }
 
 const other = (s: Site): Site => (s === 'A' ? 'B' : 'A')
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+/** Welche Rolle in der Verteidigung wo steht */
+export function defenseSpots(stack: Site | null, aggressivitaet: number): Record<string, string> {
+  const byRole: Record<string, string> =
+    stack === 'A'
+      ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'MID', lurker: 'B1' }
+      : stack === 'B'
+        ? { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'MID', igl: 'A1' }
+        : { entry: 'A1', igl: 'A2', awp: 'MID', support: 'B1', lurker: 'B2' }
+  if (aggressivitaet === 2) for (const [r, k] of Object.entries(byRole)) if (k === 'A1' || k === 'B1' || k === 'MID') byRole[r] = `${k}x`
+  return byRole
+}
 
 export function simulateRound(setup: RoundSetup): RoundOutcome {
   const live = openRound(setup)
@@ -215,41 +248,45 @@ export function openRound(setup: RoundSetup): LiveRound {
   const led = (a: Agent) => !!control && a.team === control.team && !!a.manual
   const ts = agents.filter((a) => a.side === 'T')
   const cts = agents.filter((a) => a.side === 'CT')
+  if (setup.dry) for (const c of cts) c.alive = false
   const byRole = (list: Agent[], role: string) => list.find((a) => a.p.role === role) ?? list[0]
   const avg = (list: Agent[], key: keyof Player['attrs']) => list.reduce((s, a) => s + a.p.attrs[key], 0) / Math.max(1, list.length)
 
+  /** Bereiche mit etwas Streuung, aber nie durch eine Ecke */
+  const legs = (a: Agent, nodes: string[]): Point[] => {
+    let from: Point = a
+    return nodes.map((n) => {
+      const c = NODES[n]
+      const next = [1, 0.5, 0].map((k) => ({ x: c.x + a.jx * k, y: c.y + a.jy * k, node: n })).find((p) => clearLine(from.x, from.y, p.x, p.y)) ?? {
+        x: c.x,
+        y: c.y,
+        node: n,
+      }
+      from = next
+      return next
+    })
+  }
   const routeTo = (a: Agent, to: string, final?: Point) => {
     const start = nearestReachableNode(a.x, a.y)
     const path = shortestPath(start, to, a.side === 'CT' ? T_SIDE : undefined)
     // Liegt der Start nicht auf dem Weg zurück, direkt zum Startpunkt laufen
     if (path.length < 2 || dist(a.x, a.y, NODES[start].x, NODES[start].y) > 12) path.unshift('')
     path.shift()
-    a.way = path.map((n) => ({ x: NODES[n].x + a.jx, y: NODES[n].y + a.jy, node: n }))
+    a.way = legs(a, path)
     if (final) a.way.push(final)
   }
   const followRoute = (a: Agent, nodes: string[]) => {
     const from = nodes.indexOf(a.node)
-    a.way = nodes.slice(from + 1).map((n) => ({ x: NODES[n].x + a.jx, y: NODES[n].y + a.jy, node: n }))
+    a.way = legs(a, nodes.slice(from + 1))
   }
 
   // ---------- Verteidigung ----------
   const cPlan = cSet.plan
   const cAggr = cPlan.sliders.aggressivitaet
-  let stackSite: Site | null = null
-  let spotsByRole: Record<string, string>
-  if (cPlan.tactic === 'stack') {
-    stackSite = cPlan.sliders.ziel === 'offen' ? (rng.chance(0.5) ? 'A' : 'B') : cPlan.sliders.ziel
-    spotsByRole =
-      stackSite === 'A'
-        ? { entry: 'A1', igl: 'A2', support: 'A3', awp: 'MID', lurker: 'B1' }
-        : { support: 'B1', lurker: 'B2', entry: 'B3', awp: 'MID', igl: 'A1' }
-  } else {
-    spotsByRole = { entry: 'A1', igl: 'A2', awp: 'MID', support: 'B1', lurker: 'B2' }
-  }
+  const stackSite: Site | null = cPlan.tactic !== 'stack' ? null : cPlan.sliders.ziel === 'offen' ? (rng.chance(0.5) ? 'A' : 'B') : cPlan.sliders.ziel
+  const spotsByRole = defenseSpots(stackSite, cAggr)
   for (const a of cts) {
-    let key = spotsByRole[a.p.role] ?? 'MID'
-    if (cAggr === 2 && (key === 'A1' || key === 'B1' || key === 'MID')) key = `${key}x`
-    const spot = SPOTS[key]
+    const spot = SPOTS[spotsByRole[a.p.role] ?? 'MID']
     a.spot = spot
     routeTo(a, spot.node, { x: spot.x + a.jx * 0.5, y: spot.y + a.jy * 0.5 })
   }
@@ -368,6 +405,7 @@ export function openRound(setup: RoundSetup): LiveRound {
     if (t < a.busyUntil) s -= 0.8
     if (t < a.blindUntil) s -= TUNING.blind
     if (t < a.pressUntil) s -= TUNING.press
+    if (!moving(a, t) && inCover(a.x, a.y, o.x, o.y)) s += TUNING.cover
     // Wer steht und wartet, hat den Vorteil gegen den, der läuft
     // Wer angreift, muss um die Ecke: vor dem Legen die Angreifer, danach die Verteidiger
     const oPushes = moving(o, t) || (planted ? o.side === 'CT' : o.side === 'T')
@@ -378,8 +416,9 @@ export function openRound(setup: RoundSetup): LiveRound {
           ts.filter((x) => x.alive),
           'utility',
         )
-        // Beim Rush bleibt keine Zeit für Granaten
-        hold -= [0.4, 1, 1.5][tGran] * (util / 14) * TUNING.utility * (tactic === 'rush' ? 0.4 : 1)
+        // Beim Rush bleibt keine Zeit für Granaten. Führst du den Angriff, zählen dafür die echten Granaten auf der Karte
+        const abstract = control?.team === tIdx ? TUNING.ledUtility : 1
+        hold -= abstract * [0.4, 1, 1.5][tGran] * (util / 14) * TUNING.utility * (tactic === 'rush' ? 0.4 : 1)
       }
       if (a.side === 'CT') hold += (cGran - 1) * 0.25 * (avg(cts, 'utility') / 14)
       if (a.side === 'T' && planted) {
@@ -415,7 +454,7 @@ export function openRound(setup: RoundSetup): LiveRound {
             .filter((x) => x.alive && x.order!.weg[0] === target && dist(x.x, x.y, NODES[target].x, NODES[target].y) < SITE_RADIUS * 3)
             .map((x) => x.order!.weg.slice(2)),
         )
-        if (dirs.size === 2) s += TUNING.zange
+        if (dirs.size >= 2) s += TUNING.zange
       }
       if (a.order.aufgabe === 'lurk' && o.side === 'CT' && moving(o, t)) s += TUNING.lurker
     }
@@ -521,7 +560,7 @@ export function openRound(setup: RoundSetup): LiveRound {
         if (a.side === 'T' && b.side === 'CT') {
           const d = dist(a.x, a.y, b.x, b.y)
           // Duelle nur bei freier Sicht, Wände schützen
-          if (d < CONTACT && clearLine(a.x, a.y, b.x, b.y) && !(control && d > 22 && control.smoked(a.x, a.y, b.x, b.y))) {
+          if (d < CONTACT && seeLine(a.x, a.y, b.x, b.y) && !(control && d > 22 && control.smoked(a.x, a.y, b.x, b.y))) {
             pairs.push([a, b, d])
             a.inContact = true
             b.inContact = true
@@ -629,7 +668,10 @@ export function openRound(setup: RoundSetup): LiveRound {
     }
 
     if (winner === null) {
-      if (!cAlive.length) {
+      if (setup.dry) {
+        // Fertig, wenn die Bombe liegt und alle stehen
+        if ((planted && t - plantedAt >= 2 && tAlive.every((a) => !a.way.length)) || t >= ROUND_TIME) winner = tIdx
+      } else if (!cAlive.length) {
         winner = tIdx
         reason = 'eliminiert'
       } else if (!tAlive.length && !planted) {
