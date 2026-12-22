@@ -79,14 +79,19 @@ const wild: Bot = (c, o) => {
 }
 
 describe('Runden selbst führen', () => {
+  // Jeder Test-Coach einzeln, damit auch ein langsamer Rechner jeden Schritt in der Zeit schafft
+  const coaches: Record<string, Bot | null> = { sim: null, nichts: () => {}, ja: yes, klug: smart, wild }
+  const share: Record<string, number> = {}
+  it.each(Object.keys(coaches))('60 Matches mit Coach „%s“', (name) => {
+    share[name] = play(coaches[name], 20).share
+    expect(share[name]).toBeGreaterThan(0.2)
+  })
+
   it('gutes Führen lohnt sich, planloses kostet', () => {
-    const n = 20
-    const res = { sim: play(null, n), nichts: play(() => {}, n), ja: play(yes, n), klug: play(smart, n), wild: play(wild, n) }
-    console.log(JSON.stringify(res, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v), 1))
-    expect(Math.abs(res.nichts.share - res.sim.share)).toBeLessThan(0.05)
-    expect(res.klug.share).toBeGreaterThan(res.sim.share + 0.03)
-    expect(res.klug.share).toBeLessThan(0.75)
-    expect(res.wild.share).toBeLessThan(res.sim.share)
+    expect(Math.abs(share.nichts - share.sim)).toBeLessThan(0.05)
+    expect(share.klug).toBeGreaterThan(share.sim + 0.03)
+    expect(share.klug).toBeLessThan(0.75)
+    expect(share.wild).toBeLessThan(share.sim)
   })
 
   it('Befehle bringen Spieler ans Ziel und bleiben im Gang', () => {
