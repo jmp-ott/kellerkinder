@@ -24,8 +24,8 @@ Kellerkinder (Arbeitstitel) ist ein E-Sport-Managerspiel fürs iPhone im Geist d
 | --- | --- |
 | Grundgerüst | Vite, React, TypeScript |
 | Oberfläche | Tailwind |
-| Match-Viewer | PixiJS (zeichnet nur, simuliert nichts) |
-| Simulation | Eigenes TypeScript-Modul ohne Abhängigkeit von React oder PixiJS |
+| Match-Viewer | Three.js (zeichnet nur, simuliert nichts) |
+| Simulation | Eigenes TypeScript-Modul ohne Abhängigkeit von React oder Three.js |
 | Zufall | Fester Startwert (Seed), damit jedes Match reproduzierbar und testbar ist |
 | Tests | Vitest, vor allem für die Simulation und ihre Balance |
 | Spielstand | Im Browser speichern, dazu Export und Import als Datei |

@@ -71,8 +71,8 @@ export const OSTWALL: Team = {
   style: 'ostwall',
   players: [
     player('ostwall', 'graf', 'igl', [10, 9, 14, 12, 12, 13, 11, 13, 12, 14]),
-    player('ostwall', 'bolle', 'awp', [13, 12, 9, 13, 7, 8, 11, 12, 10, 5]),
-    player('ostwall', 'henni', 'entry', [11, 12, 8, 9, 9, 9, 10, 10, 10, 5]),
+    player('ostwall', 'bolle', 'awp', [12, 11, 9, 13, 7, 8, 11, 12, 10, 5]),
+    player('ostwall', 'henni', 'entry', [10, 11, 8, 9, 9, 9, 10, 10, 10, 5]),
     player('ostwall', 'mats', 'support', [9, 9, 11, 11, 13, 12, 10, 12, 13, 8]),
     player('ostwall', 'wendt', 'lurker', [10, 10, 11, 12, 8, 8, 11, 11, 9, 6]),
   ],

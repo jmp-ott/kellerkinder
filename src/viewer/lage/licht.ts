@@ -7,7 +7,7 @@ import { MAP_SIZE, OUTER } from '../../sim/map'
 /** Kurze Lichter: Mündungsfeuer, Blend, Explosion, Bombe */
 const BLITZE = 6
 /** Ausschnitt der Welt, für den die Lampen gemalt sind */
-export const WELT = { x: -190, z: -330, size: 860 }
+export const WELT = { x: -190, z: -345, size: 1100 }
 
 export type Lampe = [x: number, z: number, farbe: string, radius: number, kraft: number]
 
@@ -29,7 +29,7 @@ export interface Licht {
   dispose(): void
 }
 
-export const VIS_SIZE = 384
+export const VIS_SIZE = 640
 
 export function createLicht(lampen: Lampe[]): Licht {
   const vc = document.createElement('canvas')
@@ -110,7 +110,7 @@ export function createLicht(lampen: Lampe[]): Licht {
         c += (diffuseColor.rgb + .04) * uBlitzF[i] * a * a;
       }
       // Planquadrate wie auf einer Lagekarte
-      vec2 r = abs(fract((vKK.xz - vec2(${f(ox)}, ${f(oy)})) / 37.75 + .5) - .5) * 37.75;
+      vec2 r = abs(fract((vKK.xz - vec2(${f(ox)}, ${f(oy)})) / 40. + .5) - .5) * 40.;
       vec2 w = fwidth(vKK.xz) * .8;
       float g = max(1. - smoothstep(0., w.x + .01, r.x), 1. - smoothstep(0., w.y + .01, r.y));
       c += vec3(.25, .55, .8) * g * .045 * (1. - seh) * step(vKK.y, .6);

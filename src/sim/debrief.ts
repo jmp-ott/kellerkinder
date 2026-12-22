@@ -82,7 +82,16 @@ export function describeRound(r: RoundLog, rounds: RoundLog[], teams: [Team, Tea
       const fell = kills.slice(best.at + 1).filter((k) => isOwn(teams, k.victim)).map((k) => nick(teams, k.victim))
       return {
         tag: `${best.own} gegen ${best.opp} verloren`,
-        text: `Ihr wart in Überzahl. Danach sind ${list(fell)} nacheinander gefallen.`,
+        text:
+          fell.length > 1
+            ? `Ihr wart in Überzahl. Danach sind ${list(fell)} nacheinander gefallen.`
+            : fell.length
+              ? `Ihr wart in Überzahl. Danach ist ${fell[0]} gefallen und es hat nicht mehr gereicht.`
+              : r.reason === 'explodiert'
+                ? 'Ihr wart in Überzahl, aber zu spät an der Bombe.'
+                : r.reason === 'entschaerft'
+                  ? 'Ihr wart in Überzahl, aber die Bombe wurde noch entschärft.'
+                  : 'Ihr wart in Überzahl, aber die Zeit ist euch davongelaufen.',
       }
     }
     if (r.buys[1] === 'eco' && r.buys[0] !== 'eco')

@@ -1,7 +1,7 @@
 // Eine Runde: Bewegungen und Duelle in halben Sekunden.
 // Ergebnis ist ein Protokoll (Bilder und Ereignisse), das der Viewer nur abspielt.
 
-import { LiveControl, type Command, type Request, type Smoke } from './command'
+import { LiveControl, walkPath, type Command, type Request, type Smoke } from './command'
 import {
   NODES,
   RETAKE_STAGE,
@@ -29,8 +29,8 @@ const DEFUSE_TIME = 5
 const PLANT_TIME = 3
 const CONTACT = 70
 /** Ab dieser Nähe zu einem Platz hören die Verteidiger die Angreifer */
-const ALERT_RADIUS = 108
-const BASE_SPEED = 15
+const ALERT_RADIUS = 200
+const BASE_SPEED = 24
 
 /** Stellschrauben der Balance an einem Ort */
 export const TUNING = {
@@ -40,7 +40,7 @@ export const TUNING = {
   skillWeight: 0.13,
   equip: { eco: 0, pistol: 0.8, force: 2.0, full: 3, awp: 3 } as Record<Equip, number>,
   hold: 3.2,
-  holdForward: 2.5,
+  holdForward: 3.2,
   utility: 1.0,
   /** In geführten Angriffen fliegen echte Granaten, der Wert zählt dort nicht zusätzlich */
   ledUtility: 0,
@@ -57,12 +57,12 @@ export const TUNING = {
   trade: 0.8,
   resolvePerTick: 0.55,
   /** Wer im Rush rennt, trifft schlechter */
-  rushRun: 0.3,
+  rushRun: -0.6,
   /** Wie gut der Angreifer zu Rundenbeginn und beim späten Default die Verteidigung liest */
   readStart: 0,
   readLate: 0,
   /** Aggressive Verteidiger vorn fangen einen Rush ab ... */
-  aggrVsRush: 2.4,
+  aggrVsRush: 0.4,
   /** Vorteil für Verteidiger, die zu dritt auf einem Platz halten */
   crossfire: 0.4,
   /** Vorteil beim gemeinsamen Retake aus einem Stack */
@@ -72,7 +72,13 @@ export const TUNING = {
   /** Unter Beschuss trifft man schlechter, nur in geführten Runden */
   press: 0.7,
   /** ... stehen aber gegen langsame Angriffe offen */
-  aggrExposed: 0.8,
+  aggrExposed: 0,
+  /** So viel schneller rennen Verteidiger beim Rotieren */
+  sprint: 1.35,
+  /** So viel länger zögern die Verteidiger nach einer geglückten Täuschung */
+  zweifel: 10,
+  /** Tempo der Verteidiger auf dem Weg zu ihren Plätzen */
+  opening: 1.35,
   /** Wer hinter niedriger Deckung steht, ist schwerer zu treffen */
   cover: 0.9,
 }
@@ -174,9 +180,10 @@ export interface LiveRound {
 export type { Command, Request }
 
 /** Wo die Täuscher Druck machen: nah genug für Lärm, weit genug für keinen Kampf */
+const FAKE_LEAD = 11
 const FAKE_POINT: Record<Site, { x: number; y: number; node: string }> = {
-  A: { x: 50, y: 158, node: 'TL' },
-  B: { x: 190, y: 287, node: 'MB' },
+  A: { x: 60, y: 256, node: 'TK' },
+  B: { x: 432, y: 575, node: 'BE' },
 }
 
 const other = (s: Site): Site => (s === 'A' ? 'B' : 'A')
@@ -354,7 +361,7 @@ export function openRound(setup: RoundSetup): LiveRound {
   const jobs: Job[] = []
   const at = (t: number, run: () => void) => jobs.push({ t, run })
   // Wer später losgeht: Lurker kommen spät von der Seite, wer eine Linie hält, rückt nach, die Täuscher zuletzt
-  const LATE: Record<Aufgabe, number> = { erster: 0, nach: 0.6, lurk: 6, linie: 3, laerm: 5 }
+  const LATE: Record<Aufgabe, number> = { erster: 0, nach: 0.6, lurk: 6, linie: 3, laerm: 1 }
 
   if (book.sofort) {
     for (const a of ts) {
@@ -365,9 +372,9 @@ export function openRound(setup: RoundSetup): LiveRound {
     at(2, () => events.push({ t: 2, type: 'execute', team: tIdx, tactic, site: target }))
   } else {
     if (noisy.length) {
-      at(execTime - 7, () => {
+      at(execTime - FAKE_LEAD, () => {
         fakeSite = other(target)
-        events.push({ t: execTime - 7, type: 'fake', team: tIdx, site: fakeSite })
+        events.push({ t: execTime - FAKE_LEAD, type: 'fake', team: tIdx, site: fakeSite })
         fakeActive = true
         // Die Täuscher machen Lärm vor dem Platz, ohne hineinzulaufen
         const f = FAKE_POINT[fakeSite]
@@ -468,23 +475,26 @@ export function openRound(setup: RoundSetup): LiveRound {
 
   // ---------- Rotation der Verteidiger ----------
   const alerted = new Set<Site>()
+  /** Wer auf Lärm hereingefallen ist, glaubt die nächste Meldung nicht sofort */
+  let zweifel = 0
   const alert = (s: Site, t: number) => {
     if (alerted.has(s) || planted) return
     alerted.add(s)
     const komm = avg(cts, 'kommunikation')
     const sv = avg(cts, 'spielverstaendnis')
-    const delay = 2.5 + (20 - komm) / 5 + rng.range(0, 2)
+    const delay = 2.5 + (20 - komm) / 5 + rng.range(0, 2) + zweifel
     const rotate = () => {
       if (planted) return
       let fooled = false
-      let seen = ts.filter((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 120).length
+      let seen = ts.filter((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 175).length
       if (seen === 0) return
       // Eine gute Täuschung mit viel Granaten klingt wie der ganze Angriff
       if (fakeActive && s === fakeSite) {
-        const sell = 0.12 + avg(ts, 'utility') / 40 + [-0.1, 0, 0.1][tGran] + (tSet.einstudiert - 50) / 200 - (sv - 10) / 40
-        if (rng.chance(clamp(sell, 0.1, 0.85))) {
+        const sell = 0.7 + avg(ts, 'utility') / 40 + [-0.1, 0, 0.1][tGran] + (tSet.einstudiert - 50) / 200 - (sv - 10) / 40
+        if (rng.chance(clamp(sell, 0.1, 0.95))) {
           seen = 3
           fooled = true
+          zweifel = TUNING.zweifel
         }
       }
       let count = 0
@@ -577,8 +587,8 @@ export function openRound(setup: RoundSetup): LiveRound {
       const pA = 1 / (1 + Math.exp(-diff / TUNING.duelSpread))
       if (rng.chance(pA)) kill(a, b)
       else kill(b, a)
-      if (a.side === 'T' && !alerted.has('A') && dist(a.x, a.y, NODES.A.x, NODES.A.y) < 110) alert('A', t)
-      if (a.side === 'T' && !alerted.has('B') && dist(a.x, a.y, NODES.B.x, NODES.B.y) < 110) alert('B', t)
+      if (a.side === 'T' && !alerted.has('A') && dist(a.x, a.y, NODES.A.x, NODES.A.y) < 150) alert('A', t)
+      if (a.side === 'T' && !alerted.has('B') && dist(a.x, a.y, NODES.B.x, NODES.B.y) < 150) alert('B', t)
     }
 
     // Bewegen
@@ -586,7 +596,9 @@ export function openRound(setup: RoundSetup): LiveRound {
       a.moving = false
       if (!a.alive || a.inContact || t < a.busyUntil || !a.way.length) continue
       // Die Verteidiger sind schneller auf ihren Plätzen als die Angreifer am Platz
-      let step = a.speed * DT * (a.side === 'CT' && t < 14 ? 1.6 : 1)
+      // Wer den Platz wechselt oder zurückerobert, rennt, solange kein Gegner in der Nähe ist
+      const run = a.side === 'CT' && (planted || alerted.size) && !ts.some((x) => x.alive && dist(a.x, a.y, x.x, x.y) < 130)
+      let step = a.speed * DT * (a.side === 'CT' && t < 18 ? TUNING.opening : run ? TUNING.sprint : 1)
       while (step > 0 && a.way.length) {
         const w = a.way[0]
         const d = dist(a.x, a.y, w.x, w.y)
@@ -635,7 +647,7 @@ export function openRound(setup: RoundSetup): LiveRound {
           const st = NODES[RETAKE_STAGE[site]]
           for (const c of cAlive) {
             if (led(c)) continue
-            const near = dist(c.x, c.y, n.x, n.y) < 110
+            const near = dist(c.x, c.y, n.x, n.y) < 125
             if (near) c.way = []
             else routeTo(c, st.id, { x: st.x + c.jx, y: st.y + c.jy })
           }
@@ -646,7 +658,17 @@ export function openRound(setup: RoundSetup): LiveRound {
               goSite(a, site)
             }
         }
-      } else plantProgress = Math.max(0, plantProgress - DT)
+      } else {
+        plantProgress = Math.max(0, plantProgress - DT)
+        // Hält sich noch jemand am Platz versteckt, muss ihn einer herausholen
+        if (planter && guarded && t % 2 === 0) {
+          const foe = cAlive.map((c) => ({ c, d: dist(c.x, c.y, n.x, n.y) })).sort((x, y) => x.d - y.d)[0].c
+          const free = tAlive
+            .filter((a) => !led(a) && !a.inContact && !a.way.length && dist(a.x, a.y, n.x, n.y) < SITE_RADIUS * 2)
+            .sort((x, y) => dist(x.x, x.y, foe.x, foe.y) - dist(y.x, y.y, foe.x, foe.y))
+          for (const a of free.slice(0, 2)) a.way = walkPath(a, { x: foe.x, y: foe.y })
+        }
+      }
     } else if (bomb) {
       const defuser = cAlive.find((c) => dist(c.x, c.y, bomb!.x, bomb!.y) < 24 && !c.inContact)
       const contested = tAlive.some((a) => dist(a.x, a.y, bomb!.x, bomb!.y) < 75)

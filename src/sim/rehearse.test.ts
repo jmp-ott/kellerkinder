@@ -25,7 +25,7 @@ describe('Trockenübung', () => {
   })
 
   it('eine selbst gesetzte Rauchstelle zählt', () => {
-    const s = { ...starterBook(NORDWIND.players)[0], rauch: { x: 244, y: 266 } }
-    expect(rehearse(s, NORDWIND).nades.find((n) => n.kind === 'rauch')).toMatchObject({ x: 244, y: 266 })
+    const s = { ...starterBook(NORDWIND.players)[0], rauch: { x: 470, y: 428 } }
+    expect(rehearse(s, NORDWIND).nades.find((n) => n.kind === 'rauch')).toMatchObject({ x: 470, y: 428 })
   })
 })

@@ -68,7 +68,7 @@ export function rehearse(setup: AttackSetup, team: Team): DryRun {
 export function defenseLayout(stack: Site | null, aggressivitaet: number, team: Team): { nick: string; x: number; y: number; face: number }[] {
   const spots = defenseSpots(stack, aggressivitaet)
   // Dort kommen die Angreifer her
-  const from: Record<string, string> = { A1: 'AL', A2: 'AG', A3: 'AL', B1: 'BE', B2: 'BN', B3: 'BX', MID: 'M', A1x: 'TL', B1x: 'MB', MIDx: 'MS' }
+  const from: Record<string, string> = { A1: 'AL', A2: 'AG', A3: 'AL', B1: 'BX', B2: 'BN', B3: 'BX', MID: 'MN', A1x: 'TK', B1x: 'MB', MIDx: 'M' }
   return team.players.map((p) => {
     const key = spots[p.role] ?? 'MID'
     const s = SPOTS[key]
