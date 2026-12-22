@@ -68,6 +68,8 @@ export class Lage3D implements RoundView {
   private dUeber = 700
   /** Bleibt die Kamera am eigenen Team? */
   private folgt = true
+  /** So beginnt jede neue Runde. Selbst schieben pausiert das Folgen nur bis dahin */
+  private folgtImmer = true
   private strahl = new Raycaster()
   private grund = new Plane(new Vector3(0, 1, 0), 0)
 
@@ -154,10 +156,11 @@ export class Lage3D implements RoundView {
     neigen: (dy) => {
       this.soll.neig = klemm(this.soll.neig + dy * 0.005, -0.5, 0.45)
     },
-    folgen: () => {
-      this.folgt = true
-      this.soll.neig = 0
+    folgen: (an) => {
+      this.folgt = this.folgtImmer = an
+      if (an) this.soll.neig = 0
     },
+    folgt: () => this.folgt,
     zeigen: (p) => {
       const [x, y] = this.px(p.x, 6, p.y)
       if (x > 34 && y > 60 && x < this.w - 34 && y < this.h - 60) return
@@ -267,7 +270,7 @@ export class Lage3D implements RoundView {
 
   private neueRunde(live: LiveRound, flashes: number) {
     this.round = live
-    this.folgt = true
+    this.folgt = this.folgtImmer
     // Wer mitten in der Runde umschaltet, soll nicht alle Treffer noch einmal sehen
     this.eventIdx = live.events.length
     this.flashIdx = flashes

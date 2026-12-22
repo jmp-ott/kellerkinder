@@ -44,6 +44,15 @@ const zielUnter = (v: RoundView, f: Finger): Point => {
   return snapToFloor(p.x, p.y)
 }
 
+const FOLGEN_KEY = 'kellerkinder-folgen'
+const willFolgen = () => {
+  try {
+    return localStorage.getItem(FOLGEN_KEY) !== 'aus'
+  } catch {
+    return true
+  }
+}
+
 const EMPTY: Hud = { t: 0, own: [], foes: 5, rauch: 0, blend: 0, request: null, planted: null, slow: null }
 
 interface Props {
@@ -87,6 +96,7 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
   const box = useRef<HTMLDivElement>(null)
   const view = useRef<RoundView | null>(null)
   const [laedt, setLaedt] = useState<'ja' | 'nein' | 'kaputt'>('ja')
+  const [folgt, setFolgt] = useState(willFolgen)
   const [control, setControl] = useState<LiveControl | null>(null)
   const [phase, setPhase] = useState<Phase>('plan')
   const [log, setLog] = useState<RoundLog | null>(null)
@@ -165,6 +175,7 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
         if (weg) return
         v = view.current = new m.Lage3D(el)
         v.onCue = play
+        v.kamera.folgen(willFolgen())
         setLaedt('nein')
       })
       .catch((e) => {
@@ -233,9 +244,10 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
         aim: s.aim,
         reveal: s.phase === 'end',
       })
-      if (now - ui > 90 && s.phase !== 'end') {
+      if (now - ui > 90) {
         ui = now
-        setHud(readHud(s.open, c, slow))
+        if (v) setFolgt(v.kamera.folgt())
+        if (s.phase !== 'end') setHud(readHud(s.open, c, slow))
       }
     }
     raf = requestAnimationFrame(loop)
@@ -377,6 +389,18 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
     } else if (d.hit) toggle(d.hit)
     else if (selected.size) send([...selected], snapToFloor(p.x, p.y))
   }
+  const folgenUmschalten = () => {
+    const kam = view.current?.kamera
+    if (!kam) return
+    const an = !kam.folgt()
+    kam.folgen(an)
+    setFolgt(an)
+    try {
+      localStorage.setItem(FOLGEN_KEY, an ? 'an' : 'aus')
+    } catch {
+      // Ohne Speicher gilt die Wahl nur für jetzt
+    }
+  }
   // Mausrad am Rechner: zoomen, mit Umschalttaste drehen
   useEffect(() => {
     const el = box.current!
@@ -482,7 +506,9 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
           </div>
         )}
         <div className="absolute bottom-2 left-2 z-10 flex gap-[6px]">
-          <Karte onClick={() => view.current?.kamera.folgen()}>Folgen</Karte>
+          <Karte onClick={folgenUmschalten} an={folgt}>
+            {folgt ? 'Folgen an' : 'Folgen aus'}
+          </Karte>
           <Karte onClick={() => view.current?.kamera.ueberblick()}>Überblick</Karte>
         </div>
         <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
@@ -699,9 +725,13 @@ function Pips({ n, color, right = false }: { n: number; color: string; right?: b
 }
 
 /** Kleiner Knopf auf der Karte */
-function Karte({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function Karte({ children, onClick, an }: { children: React.ReactNode; onClick: () => void; an?: boolean }) {
   return (
-    <button onClick={onClick} className="h-11 min-w-11 rounded-[8px] border border-[#3A3A40] bg-[#0A0A0B]/80 px-3 text-[13px] font-bold">
+    <button
+      onClick={onClick}
+      aria-pressed={an}
+      className={`h-11 min-w-11 rounded-[8px] border bg-[#0A0A0B]/80 px-3 text-[13px] font-bold ${an ? 'border-own text-own' : 'border-[#3A3A40]'}`}
+    >
       {children}
     </button>
   )

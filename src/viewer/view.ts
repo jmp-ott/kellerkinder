@@ -13,7 +13,8 @@ export interface Kamera {
   neigen(dy: number): void
   ueberblick(): void
   /** Bleibt am eigenen Team, bis man die Karte selbst bewegt */
-  folgen(): void
+  folgen(an: boolean): void
+  folgt(): boolean
   /** Holt diese Stelle ins Bild, falls sie draußen liegt */
   zeigen(p: Point): void
 }
