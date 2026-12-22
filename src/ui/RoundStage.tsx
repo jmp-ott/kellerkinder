@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeRound } from '../sim/debrief'
 import { reaction, snapToFloor, type LiveControl, type Request } from '../sim/command'
-import { coverNear, dist } from '../sim/map'
+import { coverNear } from '../sim/map'
 import type { Match, OpenRound } from '../sim/match'
 import { BOMB_TIME, DT, type Agent, type Point } from '../sim/round'
 import { BUY_NAME, REASON_TEXT, TACTIC_NAME, WEAPON_NAME, clock } from '../sim/texts'
 import type { RoundLog, Site, Team } from '../sim/types'
 import { LiveView } from '../viewer/LiveView'
+import type { RoundView } from '../viewer/view'
 import { play, setSound, soundOn, wakeSound } from '../viewer/sound'
 import Crest from './Crest'
 
@@ -29,6 +30,16 @@ interface Hud {
   request: (Request & { left: number }) | null
   planted: number | null
   slow: string | null
+}
+
+type Ansicht = '3d' | '2d'
+const ANSICHT_KEY = 'kellerkinder-ansicht'
+const gemerkt = (): Ansicht => {
+  try {
+    return localStorage.getItem(ANSICHT_KEY) === '2d' ? '2d' : '3d'
+  } catch {
+    return '3d'
+  }
 }
 
 const EMPTY: Hud = { t: 0, own: [], foes: 5, rauch: 0, blend: 0, request: null, planted: null, slow: null }
@@ -72,7 +83,9 @@ function readHud(o: OpenRound, c: LiveControl, slow: string | null): Hud {
 
 export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, onNext, onSkip }: Props) {
   const box = useRef<HTMLDivElement>(null)
-  const view = useRef<LiveView | null>(null)
+  const view = useRef<RoundView | null>(null)
+  const [ansicht, setAnsicht] = useState<Ansicht>(gemerkt)
+  const [laedt, setLaedt] = useState(() => gemerkt() === '3d')
   const [control, setControl] = useState<LiveControl | null>(null)
   const [phase, setPhase] = useState<Phase>('plan')
   const [log, setLog] = useState<RoundLog | null>(null)
@@ -86,7 +99,9 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
   const [note, setNote] = useState<string | null>(null)
   const [showLog, setShowLog] = useState(false)
   const drag = useRef<{ ids: string[]; to: Point } | null>(null)
-  const down = useRef<{ x: number; y: number; hit: string | null; touch: boolean } | null>(null)
+  const down = useRef<{ x: number; y: number; hit: string | null; touch: boolean; pan: boolean } | null>(null)
+  /** Alle Finger auf der Karte, für Zoomen und Drehen */
+  const finger = useRef(new Map<number, { x: number; y: number }>())
   const onNextRef = useRef(onNext)
   /** Für welche Runde schon weitergeschaltet wurde: Tippen und Automatik dürfen sich nicht überholen */
   const advanced = useRef<OpenRound | null>(null)
@@ -139,10 +154,28 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
   // Zeichnen und rechnen
   useEffect(() => {
     const el = box.current!
-    const v = new LiveView(el, el.clientWidth)
-    v.onCue = play
-    view.current = v
-    if (import.meta.env.DEV) Object.assign(window, { kk: g })
+    let v: RoundView | null = null
+    let weg = false
+    const setze = (neu: RoundView) => {
+      neu.onCue = play
+      v = view.current = neu
+      setLaedt(false)
+    }
+    if (ansicht === '2d') setze(new LiveView(el, el.clientWidth))
+    else {
+      // Erst laden, wenn man sie braucht: Die 3D-Karte ist groß
+      Promise.all([import('../viewer/lage/Lage3D'), document.fonts.load('800 20px "Barlow Condensed"'), document.fonts.load('700 10px Barlow')])
+        .then(([m]) => {
+          if (!weg) setze(new m.Lage3D(el))
+        })
+        .catch((e) => {
+          console.error(e)
+          if (weg) return
+          setNote('3D geht auf diesem Gerät nicht, hier ist die 2D-Karte')
+          setAnsicht('2d')
+        })
+    }
+    if (import.meta.env.DEV) Object.assign(window, { kk: g, kkView: view })
     let raf = 0
     let last = performance.now()
     let ui = 0
@@ -183,7 +216,7 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
         if (live.done) finish(s.open, true)
       }
       const k = s.phase === 'live' ? Math.min(1, s.acc / DT) : 1
-      v.render({
+      v?.render({
         live,
         control: c,
         prev: s.prev,
@@ -203,11 +236,12 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
     raf = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(raf)
-      v.destroy()
+      weg = true
+      v?.destroy()
       view.current = null
       el.innerHTML = ''
     }
-  }, [finish])
+  }, [finish, ansicht])
 
   // Simulierte Runden laufen von selbst weiter
   useEffect(() => {
@@ -262,31 +296,68 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
     const r = box.current!.getBoundingClientRect()
     return view.current!.toMap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
   }
+  const imRahmen = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }
+  }
   const onDown = (e: React.PointerEvent) => {
     wakeSound()
-    if (!control || phase === 'end' || !view.current) return
+    if (!control || !view.current) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    const p = mapPoint(e)
-    const hit = view.current.pick(
-      control.own.filter((a) => a.alive).map((a) => a.p.id),
-      p,
-    )
-    down.current = { ...p, hit: aim ? null : hit, touch: e.pointerType !== 'mouse' }
+    const f = imRahmen(e)
+    const kam = view.current.kamera
+    finger.current.set(e.pointerId, f)
+    if (kam && finger.current.size > 1) {
+      // Zweiter Finger: ab jetzt bewegt sich die Kamera, kein Befehl
+      down.current = null
+      drag.current = null
+      return
+    }
+    if (phase === 'end' && !kam) return
+    const hit = phase === 'end' ? null : view.current.pickAt(control.own.filter((a) => a.alive).map((a) => a.p.id), f.x / f.w, f.y / f.h)
+    down.current = { x: f.x, y: f.y, hit: aim ? null : hit, touch: e.pointerType !== 'mouse', pan: false }
   }
   const onMove = (e: React.PointerEvent) => {
+    const kam = view.current?.kamera
+    const alt = finger.current.get(e.pointerId)
+    const f = imRahmen(e)
+    if (kam && alt && finger.current.size > 1) {
+      const [id2] = [...finger.current.keys()].filter((k) => k !== e.pointerId)
+      const q = finger.current.get(id2)!
+      const v0 = [alt.x - q.x, alt.y - q.y]
+      const v1 = [f.x - q.x, f.y - q.y]
+      kam.zoomen(Math.hypot(v1[0], v1[1]) / Math.max(20, Math.hypot(v0[0], v0[1])), (f.x + q.x) / 2, (f.y + q.y) / 2)
+      const w = Math.atan2(v1[1], v1[0]) - Math.atan2(v0[1], v0[0])
+      kam.drehen(Math.atan2(Math.sin(w), Math.cos(w)))
+      kam.schieben((f.x - alt.x) / 2, (f.y - alt.y) / 2)
+      finger.current.set(e.pointerId, f)
+      return
+    }
+    if (alt) finger.current.set(e.pointerId, f)
     const d = down.current
-    if (!d || aim) return
-    const p = mapPoint(e)
-    if (!drag.current && dist(d.x, d.y, p.x, p.y) < 12) return
+    if (!d || !alt) return
+    if (!drag.current && !d.pan && Math.hypot(d.x - f.x, d.y - f.y) < 11) return
+    // In 3D schiebt ein Finger auf freier Fläche die Karte
+    if (kam && !d.hit) {
+      d.pan = true
+      kam.schieben(f.x - alt.x, f.y - alt.y)
+      return
+    }
+    if (aim) return
     const list = d.hit ? (selected.has(d.hit) ? [...selected] : [d.hit]) : [...selected]
     if (!list.length) return
     // Beim Finger liegt das Ziel etwas darüber, sonst sieht man es nicht
-    drag.current = { ids: list, to: snapToFloor(p.x, p.y - (d.touch ? 24 : 0)) }
+    const p = view.current!.toMap(f.x / f.w, (f.y - (d.touch && kam ? 34 : 0)) / f.h)
+    drag.current = { ids: list, to: snapToFloor(p.x, p.y - (d.touch ? view.current!.fingerAbstand : 0)) }
+  }
+  const onEnd = (e: React.PointerEvent) => {
+    finger.current.delete(e.pointerId)
   }
   const onUp = (e: React.PointerEvent) => {
+    onEnd(e)
     const d = down.current
     down.current = null
-    if (!d || !control) return
+    if (!d || !control || d.pan || phase === 'end') return
     if (drag.current) {
       const { ids: list, to } = drag.current
       drag.current = null
@@ -304,6 +375,32 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
     } else if (d.hit) toggle(d.hit)
     else if (selected.size) send([...selected], snapToFloor(p.x, p.y))
   }
+  const wechsle = () => {
+    const neu = ansicht === '3d' ? '2d' : '3d'
+    try {
+      localStorage.setItem(ANSICHT_KEY, neu)
+    } catch {
+      // Ohne Speicher gilt die Wahl nur für jetzt
+    }
+    drag.current = down.current = null
+    finger.current.clear()
+    setLaedt(neu === '3d')
+    setAnsicht(neu)
+  }
+  // Mausrad am Rechner: zoomen, mit Umschalttaste drehen
+  useEffect(() => {
+    const el = box.current!
+    const rad = (e: WheelEvent) => {
+      const kam = view.current?.kamera
+      if (!kam) return
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      if (e.shiftKey) kam.drehen((e.deltaY || e.deltaX) * 0.004)
+      else kam.zoomen(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top)
+    }
+    el.addEventListener('wheel', rad, { passive: false })
+    return () => el.removeEventListener('wheel', rad)
+  }, [])
 
   const simulate = () => {
     open.live.release()
@@ -372,19 +469,28 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
       </header>
 
       {/* Karte */}
-      <section className="relative mx-auto w-full" style={{ maxWidth: 'min(430px, calc(100dvh - 350px))' }}>
+      <section
+        className="relative mx-auto w-full"
+        style={ansicht === '3d' ? { height: 'max(280px, calc(100dvh - 424px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))' } : { maxWidth: 'min(430px, calc(100dvh - 350px))' }}
+      >
         <div
           ref={box}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
-          onPointerCancel={() => {
+          onPointerCancel={(e) => {
+            onEnd(e)
             down.current = null
             drag.current = null
           }}
-          className="aspect-square w-full overflow-hidden"
+          className={`relative w-full overflow-hidden ${ansicht === '3d' ? 'h-full bg-[#0B1622]' : 'aspect-square'}`}
           style={{ touchAction: 'none' }}
         />
+        {laedt && <div className="text-ink-2 pointer-events-none absolute inset-0 grid place-items-center text-[14px]">Lagebild wird aufgebaut</div>}
+        <div className="absolute bottom-2 left-2 z-10 flex gap-[6px]">
+          <Karte onClick={wechsle}>{ansicht === '3d' ? '2D' : '3D'}</Karte>
+          {ansicht === '3d' && <Karte onClick={() => view.current?.kamera?.ueberblick()}>Überblick</Karte>}
+        </div>
         <div className="pointer-events-none absolute top-2 right-2 flex flex-col items-end gap-1">
           {phase !== 'plan' &&
             kills.map((e) =>
@@ -454,7 +560,7 @@ export default function RoundStage({ match, open, teams, timeoutReq, onTimeout, 
                   {BUY_NAME[open.buys[0]]} gegen {BUY_NAME[open.buys[1]]}
                 </span>
               </div>
-              <div className="text-ink-3 mt-1 text-[13px]">Zieh Spieler an ihren Platz oder lass sie nach Plan laufen.</div>
+              <div className="text-ink-3 mt-1 text-[13px]">{ansicht === '3d' ? 'Spieler ziehen gibt Befehle. Ein Finger schiebt die Karte, zwei zoomen und drehen.' : 'Zieh Spieler an ihren Platz oder lass sie nach Plan laufen.'}</div>
             </div>
           ) : (
             <p className={`w-full text-center text-[14px] ${note ? 'text-ink font-semibold' : 'text-ink-3'}`}>
@@ -593,6 +699,15 @@ function Pips({ n, color, right = false }: { n: number; color: string; right?: b
         <span key={i} className="h-[5px] w-[15px] rounded-full" style={{ background: (right ? 4 - i : i) < n ? color : '#2A2A2E' }} />
       ))}
     </div>
+  )
+}
+
+/** Kleiner Knopf auf der Karte */
+function Karte({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="h-11 min-w-11 rounded-[8px] border border-[#3A3A40] bg-[#0A0A0B]/80 px-3 text-[13px] font-bold">
+      {children}
+    </button>
   )
 }
 

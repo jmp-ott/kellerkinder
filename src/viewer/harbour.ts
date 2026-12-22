@@ -5,7 +5,8 @@ import { createRng } from '../sim/rng'
 
 const CONTAINER = ['#7a3b2a', '#2f5563', '#4a5a3c', '#6b5a35', '#3c4560', '#5c3440', '#515862']
 
-export function paintHarbour(scale: number): HTMLCanvasElement {
+/** nurBoden lässt weg, was die 3D-Ansicht selbst aufbaut */
+export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = c.height = Math.round(MAP_SIZE * scale)
   const g = c.getContext('2d')!
@@ -113,7 +114,8 @@ export function paintHarbour(scale: number): HTMLCanvasElement {
     g.stroke()
   }
   // Pfützen, in denen sich der Himmel spiegelt
-  for (const [x, y, w, h] of [
+  if (!nurBoden)
+    for (const [x, y, w, h] of [
     [180, 262, 13, 6],
     [38, 214, 6, 12],
     [262, 70, 15, 5],
@@ -250,6 +252,8 @@ export function paintHarbour(scale: number): HTMLCanvasElement {
     g.fillText(letter, cx, cy + 1.5)
   }
   g.restore()
+
+  if (nurBoden) return c
 
   // Schlagschatten: Hohes wirft lange, Niedriges kurze
   g.save()

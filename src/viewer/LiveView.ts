@@ -6,6 +6,7 @@ import { FLASH_RADIUS, GHOST_TIME, NEAR_RANGE, SMOKE_RADIUS, SMOKE_TIME, THROW_R
 import { MAP_SIZE, NODES, SITE_RADIUS, coverNear, dist } from '../sim/map'
 import type { Agent, LiveRound, Point } from '../sim/round'
 import { paintHarbour } from './harbour'
+import type { Cue, RoundView } from './view'
 import { visionPoly } from './vision'
 
 const OWN = 0xff6b1a
@@ -86,7 +87,9 @@ const LAMPS: [number, number, number, number][] = [
 /** Ohne diesen Sprung zieht PixiJS einen Strich vom letzten Punkt zum Bogen */
 const arcFrom = (g: Graphics, x: number, y: number, r: number) => g.moveTo(x, y - r)
 
-export class LiveView {
+export class LiveView implements RoundView {
+  readonly fingerAbstand = 24
+  readonly kamera = null
   private app = new Application()
   private world = new Container()
   private darkScene = new Container()
@@ -118,7 +121,7 @@ export class LiveView {
   private decals = new Graphics()
   private bodies: { x: number; y: number; own: boolean }[] = []
   /** Meldet Ereignisse nach außen, etwa für den Ton */
-  onCue: ((cue: 'schuss' | 'kill' | 'verlust' | 'blend' | 'rauch' | 'bombe' | 'explosion') => void) | null = null
+  onCue: ((cue: Cue) => void) | null = null
   readonly ready: Promise<void>
   private size: number
 
@@ -284,7 +287,8 @@ export class LiveView {
 
   private shownAt = new Map<string, [number, number]>()
   /** Welcher dieser Spieler steht sichtbar unter dem Finger? */
-  pick(ids: string[], p: Point): string | null {
+  pickAt(ids: string[], x: number, y: number): string | null {
+    const p = this.toMap(x, y)
     const d = (id: string) => {
       const q = this.shownAt.get(id)
       return q ? dist(q[0], q[1], p.x, p.y) : 999
