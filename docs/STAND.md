@@ -153,6 +153,16 @@ Anlass: Die Karte war zu simpel und die Vorschau im Taktikbuch rudimentär.
 - **Stellschrauben geändert:** mehr Zufall im Duell, Vorteil fürs Halten etwas höher, Zange kleiner, vorgeschobene Verteidiger gegen langsame Angriffe anfälliger, Blend schwächer.
 - **Offen:** Gegner werfen noch keine sichtbaren Granaten.
 
+## 3D-Lagekarte als Probe (seit 22.12.2026)
+
+Anlass: Die Ansicht sah noch nicht nach Commander-Bildschirm aus. Die Probe läuft neben der 2D-Karte, umschalten geht mit dem Knopf unten links auf der Karte. Die Wahl wird gemerkt, Standard ist 3D.
+
+- **Technik:** Three.js (`src/viewer/lage/`), wird erst beim Match geladen. Beide Ansichten erfüllen `RoundView` in `src/viewer/view.ts` und zeichnen nur, die Simulation ist unverändert.
+- **Bild:** gesehene Flächen hell und farbig, der Rest kühl und dunkel. Um das Spielfeld steht ein ganzes Terminal als Kulisse, betretbar ist nur die Fläche im Zaun.
+- **Bedienung:** Spieler ziehen oder antippen gibt Befehle, ein Finger auf freier Fläche schiebt, zwei Finger zoomen und drehen, „Überblick“ setzt zurück.
+- **Leistung:** Schatten werden nur einmal berechnet. Ruckelt es dauerhaft, wird die Auflösung von selbst gröber.
+- **Offen:** auf dem echten iPhone prüfen. Gefällt die Probe, ersetzt sie PixiJS im Match. Danach kommt der größere Hafen (etwa drei- bis vierfache Fläche), dann Drohne, Scan und sichtbare Granaten der Gegner.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
 Auf dem neuen Hafen (16 Saisons, Siege): immer Rush auf B 31 %, Rush mit offenem Ziel 37 %, Default mit offenem Ziel 49 %. Die folgende Tabelle stammt noch von der alten Karte.
