@@ -96,7 +96,7 @@ Erkenntnis: Der Ingame-Leader liest vieles schon selbst in der Runde. Coach-Ents
 Anlass: Im Test waren die Matches langweilig, der eigene Einfluss zu klein und vier feste Angriffe zu wenig.
 
 Gebaut (erster Versuch, nur Angriff):
-- Jeder Angriff im Buch hat für jeden Spieler einen Weg (A über Kaimauer, A über die Brücke, B über Lagerweg, B über die Mitte) und eine Aufgabe (Als Erster rein, Nachrücken, Lurken, Linie halten, Lärm machen). Dazu Ziel, Tempo und „Sofort rein“.
+- Jeder Angriff im Buch hat für jeden Spieler einen Weg (A über Kaimauer, A über die Brücke, B über Lagerweg, B über die Mitte, seit dem neuen Hafen auch A durch die Gasse und B durchs Lagerhaus) und eine Aufgabe (Als Erster rein, Nachrücken, Lurken, Linie halten, Lärm machen). Dazu Ziel, Tempo und „Sofort rein“.
 - Die vier alten Taktiken sind fertige Einträge, eigene lassen sich anlegen, ändern und löschen.
 - Passung: Wer eine Aufgabe bekommt, die ihm mehr liegt als die übliche seiner Rolle, spielt besser, und umgekehrt. Ein Punkt im Editor zeigt das (grün, gelb, rot).
 - Zange: Angreifer aus zwei Richtungen überfordern die Verteidiger. Die AWP ist im Laufen schwach.
@@ -106,7 +106,7 @@ Gebaut (erster Versuch, nur Angriff):
 
 Gemessen (im Labor, gegen Standard-Verteidigung): Auf B gewinnt eine Zange aus zwei Richtungen 74 % der Runden, alle durch die Mitte 58 %, mit zwei Lurkern 60 %. Ein schwacher Spieler als Erster kostet etwa 5 Punkte. Nordwind gewinnt über die Saison wieder etwa die Hälfte.
 
-Offen: Die Verteidigung genauso (Spieler auf Plätze stellen), Timeout-Vorschlag „Ab jetzt Setup X“, Platz A ist mit jedem Setup deutlich schwerer als B.
+Offen: Die Verteidigung genauso (Spieler auf Plätze stellen), Timeout-Vorschlag „Ab jetzt Setup X“. Dass A deutlich schwerer war als B, ist mit dem neuen Hafen behoben.
 
 ## Fragen von mrtz (seit 14.12.2026)
 
@@ -136,11 +136,26 @@ Anlass: Zuschauen blieb langweilig, egal in welcher Form. Jetzt gibst du die Bef
 - **Granaten:** Rauch nimmt 16 Sekunden die Sicht, Blend macht 3,5 Sekunden fast wehrlos. Der Vorrat hängt vom Einkauf und vom Granaten-Regler ab.
 - **Anfragen:** Deine Leute fragen nach Rauch, Blend und Rotation. Ohne Antwort verfällt eine Granate, beim Rotieren entscheidet das Team selbst.
 - **Unter Druck:** Fällt nebenan ein Mitspieler, trifft man zwei Sekunden schlechter. Gilt nur in geführten Runden, für beide Teams.
-- **Gemessen** (je 60 Matches gegen alle drei Gegner, Anteil gewonnener Runden): simuliert 46 %, geführt ohne einen Befehl 44 %, nur Anfragen bestätigen 51 %, einfacher kluger Test-Coach 55 %, planlos 30 %.
+- **Gemessen** (je 60 Matches gegen alle drei Gegner, Anteil gewonnener Runden): auf dem neuen Hafen: simuliert 48 %, geführt ohne einen Befehl 51 %, nur Anfragen bestätigen 58 %, einfacher kluger Test-Coach 57 %, planlos 34 %.
 - **Technik:** `openRound()` in `src/sim/round.ts` rechnet die Runde Schritt für Schritt, `src/sim/command.ts` enthält Befehle, Sicht und Granaten. Simulierte Runden sind bitgenau gleich geblieben. `src/viewer/LiveView.ts` zeichnet nur.
 - **Noch offen:** Die Gegner nutzen Rauch und Blend nicht sichtbar, sondern wie bisher nur über ihre Werte. Es gibt nur die Map Hafen.
 
+## Neuer Hafen und Taktikvorschau (seit 22.12.2026)
+
+Anlass: Die Karte war zu simpel und die Vorschau im Taktikbuch rudimentär.
+
+- **Karte:** drei Wege auf jeden Platz. A über Kaimauer, Containergasse oder Brücke, B über Lagerweg, Mitte oder durch das begehbare Lagerhaus mit drei Toren.
+- **Deckung:** Hohes (Container, Hallenwände, Regale, Kistenstapel) nimmt die Sicht. Über Niedriges (Kisten, Betonsperren, Stapler) kann man schauen und schießen. Wer dahinter steht, ist schwerer zu treffen. Beim Ziehen wird das Ziel grün, wenn es dort Deckung gibt.
+- **Taktikvorschau:** der echte Hafen mit Laufwegen, Blickfeldern, Rauch und Blend. Die „Trockenübung“ spielt den Angriff ohne Gegner ab und kommt aus derselben Simulation wie das Match (`src/sim/rehearse.ts`). Auch die Verteidigung zeigt, wer wo steht und was sieht.
+- **Granaten im Plan:** Rauch und Blend lassen sich pro Setup auf die Karte setzen. In geführten Runden werfen die Leute sie selbst, solange du sie nicht führst. Simulierte Runden rechnen Granaten weiter nur über die Werte.
+- **Balance-Regel von jmp-ott:** Maps müssen nicht 50/50 sein, weil zur Halbzeit die Seiten wechseln. Etwa 40 bis 60 % pro Seite sind in Ordnung. Nur ein Weg, der immer gewinnt, ist tabu.
+- **Gemessen** (gleich starke Teams): Die Verteidigung gewinnt 47 % der Runden. Alle fünf über denselben Weg bringen dem Angriff 52 bis 60 %.
+- **Stellschrauben geändert:** mehr Zufall im Duell, Vorteil fürs Halten etwas höher, Zange kleiner, vorgeschobene Verteidiger gegen langsame Angriffe anfälliger, Blend schwächer.
+- **Offen:** Gegner werfen noch keine sichtbaren Granaten.
+
 ## Balance über ganze Saisons (Test in `season.test.ts`)
+
+Auf dem neuen Hafen (16 Saisons, Siege): immer Rush auf B 31 %, Rush mit offenem Ziel 37 %, Default mit offenem Ziel 49 %. Die folgende Tabelle stammt noch von der alten Karte.
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:
 

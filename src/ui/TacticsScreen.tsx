@@ -5,6 +5,7 @@ import { TACTIC_NAME } from '../sim/texts'
 import type { DefenseTactic, Level, Sliders, Target, Team } from '../sim/types'
 import { MAX_PICKED, analystNote, applyMain, predictability, type History, type TacticSettings } from '../state/tactics'
 import PlaybookEditor from './PlaybookEditor'
+import { AttackMap, DefenseMap } from './TacticMap'
 
 const DEFENSE: { id: DefenseTactic; text: string }[] = [
   { id: 'standard', text: 'Ausgewogen auf beide Plätze verteilt' },
@@ -67,6 +68,14 @@ export default function TacticsScreen({ settings, onChange, opponent, halftime, 
 
       {side === 'attack' && <Book settings={settings} onChange={onChange} />}
 
+      {side === 'defense' && (
+        <DefenseMap
+          stack={plan.tactic === 'stack' ? (plan.sliders.ziel === 'offen' ? 'A' : plan.sliders.ziel) : null}
+          open={plan.tactic === 'stack' && plan.sliders.ziel === 'offen'}
+          aggressivitaet={plan.sliders.aggressivitaet}
+          team={NORDWIND}
+        />
+      )}
       {side === 'defense' && <div className="label mt-6">Grundtaktik</div>}
       <div className="mt-2 grid grid-cols-2 gap-[10px]">
         {(side === 'attack' ? [] : DEFENSE).map((t) => {
@@ -211,6 +220,7 @@ function Analyst({ children }: { children: ReactNode }) {
 function Book({ settings, onChange }: { settings: TacticSettings; onChange: (s: TacticSettings) => void }) {
   const [editing, setEditing] = useState<{ setup: AttackSetup; isNew: boolean } | null>(null)
   const { book, picked } = settings
+  const main = book.find((b) => b.id === picked[0])
   const update = (patch: Partial<TacticSettings>) => onChange(applyMain({ ...settings, ...patch }))
   const toggle = (id: string) => {
     if (picked.includes(id)) {
@@ -245,7 +255,8 @@ function Book({ settings, onChange }: { settings: TacticSettings; onChange: (s: 
           {picked.length} von {MAX_PICKED} fürs Match
         </span>
       </div>
-      <p className="text-ink-3 mt-1 text-[13px] leading-snug">
+      {main && <AttackMap key={main.id} setup={main} team={NORDWIND} />}
+      <p className="text-ink-3 mt-3 text-[13px] leading-snug">
         Tippe ein Setup an, um es mitzunehmen. mrtz spielt den Hauptplan und wechselt, wenn es nicht läuft.
       </p>
       <div className="mt-2 flex flex-col gap-2">
@@ -291,7 +302,7 @@ function Book({ settings, onChange }: { settings: TacticSettings; onChange: (s: 
       {editing && (
         <PlaybookEditor
           setup={editing.setup}
-          players={NORDWIND.players}
+          team={NORDWIND}
           onSave={save}
           onDelete={!editing.isNew && book.length > 1 ? () => remove(editing.setup.id) : undefined}
           onClose={() => setEditing(null)}

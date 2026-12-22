@@ -1,7 +1,8 @@
 // Der Coach führt: Befehle, Sicht, Rauch, Blend und Anfragen in einer laufenden Runde.
 // Reine Simulation, zeichnet nichts.
 
-import { NODES, SITE_RADIUS, SPOTS, clearLine, dist, isFloor, nearestReachableNode, shortestPath, zoneName } from './map'
+import { NADE_POINT, NODES, SITE_RADIUS, SPOTS, clearLine, dist, isFloor, nearestReachableNode, seeLine, shortestPath, zoneName } from './map'
+import type { AttackSetup } from './setup'
 import type { Agent, LiveRound, Point, TeamInRound } from './round'
 import type { Equip, Site } from './types'
 
@@ -90,12 +91,12 @@ export function snapToFloor(x: number, y: number): Point {
       const py = y + Math.sin((k / 24) * Math.PI * 2) * r
       if (isFloor(px, py, 7)) return { x: px, y: py }
     }
-  return { x: 179, y: 183 }
+  return { x: 176, y: 183 }
 }
 
 /** Kurzer Weg ohne unnötige Ecken */
 export function walkPath(from: Point, to: Point): Point[] {
-  if (clearLine(from.x, from.y, to.x, to.y)) return [to]
+  if (clearLine(from.x, from.y, to.x, to.y, 5)) return [to]
   const nodes = shortestPath(nearestReachableNode(from.x, from.y), nearestReachableNode(to.x, to.y))
   const pts: Point[] = [...nodes.map((n) => ({ x: NODES[n].x, y: NODES[n].y, node: n })), to]
   const out: Point[] = []
@@ -105,7 +106,7 @@ export function walkPath(from: Point, to: Point): Point[] {
     // So weit wie möglich geradeaus
     let j = i
     for (let k = pts.length - 1; k > i; k--)
-      if (clearLine(cur.x, cur.y, pts[k].x, pts[k].y)) {
+      if (clearLine(cur.x, cur.y, pts[k].x, pts[k].y, 5)) {
         j = k
         break
       }
@@ -143,12 +144,15 @@ export class LiveControl {
   private lastRequest = -REQUEST_GAP
   private nextId = 1
   private asked = new Set<string>()
+  private readonly setup: AttackSetup | undefined
+  private planned = { rauch: false, blend: false }
   readonly live: LiveRound
   readonly team: 0 | 1
 
   constructor(live: LiveRound, team: 0 | 1, set: TeamInRound) {
     this.live = live
     this.team = team
+    this.setup = set.plan.setup
     const s = supply(set)
     this.rauch = s.rauch
     this.blend = s.blend
@@ -265,7 +269,28 @@ export class LiveControl {
     )
   }
 
+  /** Granaten aus dem Plan: Sie fliegen kurz vor dem Platz, solange du diese Leute nicht selbst führst */
+  private throwPlanned() {
+    const { live } = this
+    if (live.tIdx !== this.team || live.planted || !live.events.some((e) => e.type === 'execute')) return
+    const s = live.target
+    const n = NODES[s]
+    for (const kind of ['rauch', 'blend'] as const) {
+      if (this.planned[kind] || this[kind] <= 0) continue
+      // Bei offenem Ziel zählt eine gesetzte Stelle nur für den Platz, an dem sie liegt
+      const own = this.setup?.[kind]
+      const to = own && dist(own.x, own.y, n.x, n.y) < 150 ? own : NADE_POINT[s][kind]
+      const near = this.own.find(
+        (a) => a.alive && !a.manual && dist(a.x, a.y, n.x, n.y) < (kind === 'rauch' ? 135 : 112) && dist(a.x, a.y, to.x, to.y) <= THROW_RANGE,
+      )
+      if (!near || !this.throwAt(kind, to, [near.p.id])) continue
+      this.planned[kind] = true
+      if (kind === 'rauch') this.asked.add(`rauch${s}`)
+    }
+  }
+
   tick(t: number) {
+    this.throwPlanned()
     // Befehle, die angekommen sind
     for (const [id, o] of this.orders) {
       if (o.at > t) continue
@@ -287,7 +312,7 @@ export class LiveControl {
       else {
         this.flashes.push({ x: g.to.x, y: g.to.y, t })
         for (const e of this.enemies)
-          if (e.alive && dist(e.x, e.y, g.to.x, g.to.y) < FLASH_RADIUS && clearLine(e.x, e.y, g.to.x, g.to.y) && !this.smoked(e.x, e.y, g.to.x, g.to.y))
+          if (e.alive && dist(e.x, e.y, g.to.x, g.to.y) < FLASH_RADIUS && seeLine(e.x, e.y, g.to.x, g.to.y) && !this.smoked(e.x, e.y, g.to.x, g.to.y))
             e.blindUntil = t + FLASH_TIME
       }
     }
@@ -311,7 +336,7 @@ export class LiveControl {
     for (const a of agents) {
       if (!a.alive) continue
       let ang: number
-      const foes = agents.filter((e) => e.alive && e.team !== a.team && dist(a.x, a.y, e.x, e.y) < VIEW_RANGE && clearLine(a.x, a.y, e.x, e.y))
+      const foes = agents.filter((e) => e.alive && e.team !== a.team && dist(a.x, a.y, e.x, e.y) < VIEW_RANGE && seeLine(a.x, a.y, e.x, e.y))
       const known = foes.filter((e) => (a.team === this.team ? this.seen.has(e.p.id) : dist(a.x, a.y, e.x, e.y) < NEAR_RANGE))
       known.sort((p, q) => dist(a.x, a.y, p.x, p.y) - dist(a.x, a.y, q.x, q.y))
       if (known[0]) ang = Math.atan2(known[0].y - a.y, known[0].x - a.x)
@@ -345,7 +370,7 @@ export class LiveControl {
 
   private sees(a: Agent, e: Agent): boolean {
     const d = dist(a.x, a.y, e.x, e.y)
-    if (d > VIEW_RANGE || !clearLine(a.x, a.y, e.x, e.y)) return false
+    if (d > VIEW_RANGE || !seeLine(a.x, a.y, e.x, e.y)) return false
     if (d > 22 && this.smoked(a.x, a.y, e.x, e.y)) return false
     if (d < NEAR_RANGE) return true
     const f = this.facing.get(a.p.id) ?? 0
@@ -376,7 +401,7 @@ export class LiveControl {
         const key = `rauch${s}`
         if (this.asked.has(key)) continue
         // Rauch dorthin, wo die Verstärkung herkommt
-        const to: Point = s === 'A' ? { x: 150, y: 62 } : { x: 308, y: 228 }
+        const to: Point = NADE_POINT[s].rauch
         const a = own.find((x) => x.side === 'T' && dist(x.x, x.y, NODES[s].x, NODES[s].y) < 125 && dist(x.x, x.y, NODES[s].x, NODES[s].y) > SITE_RADIUS)
         if (!a || dist(a.x, a.y, to.x, to.y) > THROW_RANGE) continue
         this.ask(

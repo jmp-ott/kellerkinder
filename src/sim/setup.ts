@@ -4,13 +4,18 @@
 import type { AttackTactic, Level, Player, Role, RoundLog, Site, Target } from './types'
 
 /** Wo der Spieler wartet, bevor es losgeht */
-export type Weg = 'A_unten' | 'A_mitte' | 'B_unten' | 'B_mitte'
+export type Weg = 'A_unten' | 'A_gasse' | 'A_mitte' | 'B_unten' | 'B_gasse' | 'B_mitte'
 /** Was er tut, wenn es losgeht */
 export type Aufgabe = 'erster' | 'nach' | 'lurk' | 'linie' | 'laerm'
 
 export interface Order {
   weg: Weg
   aufgabe: Aufgabe
+}
+
+export interface Spot {
+  x: number
+  y: number
 }
 
 export interface AttackSetup {
@@ -21,6 +26,9 @@ export interface AttackSetup {
   /** Ziel und Tempo: Im Taktikbuch gehören sie zum Setup */
   ziel?: Target
   tempo?: Level
+  /** Wohin Rauch und Blend fliegen, wenn du die Runde führst. Ohne Angabe die üblichen Stellen */
+  rauch?: Spot
+  blend?: Spot
   /** Wie gut das Team das Setup kann, 0 bis 100 */
   einst?: number
   /** Befehle nach Spieler-ID; wer fehlt, bekommt den Befehl seiner Rolle aus der Vorlage */
@@ -29,8 +37,10 @@ export interface AttackSetup {
 
 export const WEG_NAME: Record<Weg, string> = {
   A_unten: 'A über Kaimauer',
+  A_gasse: 'A durch die Gasse',
   A_mitte: 'A über die Brücke',
   B_unten: 'B über Lagerweg',
+  B_gasse: 'B durchs Lagerhaus',
   B_mitte: 'B über die Mitte',
 }
 
@@ -116,7 +126,7 @@ export function classify(s: AttackSetup): AttackTactic {
   if (os.some((o) => o.aufgabe === 'laerm')) return 'fake'
   const sites = new Set(os.map((o) => o.weg[0]))
   const parts = new Set(os.map((o) => o.weg.slice(2)))
-  if (sites.size === 1 && parts.size === 2) return 'split'
+  if (sites.size === 1 && parts.size >= 2) return 'split'
   return 'default'
 }
 
