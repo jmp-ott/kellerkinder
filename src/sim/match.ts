@@ -2,7 +2,7 @@
 
 import { ECON, decideBuy, lossBonus } from './economy'
 import { createRng, type Rng } from './rng'
-import { simulateRound } from './round'
+import { openRound, type LiveRound, type RoundOutcome, type RoundSetup } from './round'
 import { analyzeTimeout } from './timeout'
 import type { BuyRules, BuyType, Equip, RoundLog, Side, SidePlan, TacticId, Team, TimeoutEffect, TimeoutNote } from './types'
 
@@ -46,6 +46,18 @@ export const mix = (a: number, b: number) => {
   return (h ^ (h >>> 15)) >>> 0
 }
 
+/** Eine vorbereitete Runde, bis close() noch nicht gewertet */
+export interface OpenRound {
+  number: number
+  tIdx: 0 | 1
+  plans: [SidePlan, SidePlan]
+  buys: [BuyType, BuyType]
+  equip: Record<string, Equip>
+  moneyBuy: Record<string, number>
+  live: LiveRound
+  close(): RoundLog
+}
+
 export class Match {
   readonly cfg: MatchConfig
   planners: [Planner, Planner]
@@ -61,6 +73,8 @@ export class Match {
   private overrideUntil: [number, number] = [0, 0]
   private buyOverride: ['eco' | 'force' | undefined, 'eco' | 'force' | undefined] = [undefined, undefined]
   private pendingNotes: TimeoutNote[] = []
+  /** Die gerade laufende Runde */
+  private pending: OpenRound | null = null
   /** Welches Team in der ersten Hälfte angreift */
   readonly firstT: 0 | 1
 
@@ -162,7 +176,16 @@ export class Match {
     return round <= HALF ? this.firstT : ((1 - this.firstT) as 0 | 1)
   }
 
+  /** Rechnet die nächste Runde komplett durch */
   playRound(): RoundLog {
+    const o = this.openRound()
+    while (!o.live.done) o.live.step()
+    return o.close()
+  }
+
+  /** Die nächste Runde vorbereiten: Pläne und Einkauf stehen, gespielt wird Schritt für Schritt */
+  openRound(): OpenRound {
+    if (this.pending) throw new Error('Es läuft schon eine Runde')
     if (this.finished) throw new Error('Match ist vorbei')
     const number = this.nextRound
     const rng = createRng(mix(this.cfg.seed, number))
@@ -230,7 +253,7 @@ export class Match {
     }
 
     const moneyBuy = { ...this.money }
-    const out = simulateRound({
+    const live = openRound({
       rng,
       tIdx,
       teams: [0, 1].map((i) => ({
@@ -239,51 +262,75 @@ export class Match {
         equip,
         form: this.form,
         einstudiert: plans[i].setup?.einst ?? this.cfg.einstudiert[i][plans[i].tactic] ?? 50,
-      })) as Parameters<typeof simulateRound>[0]['teams'],
+      })) as RoundSetup['teams'],
     })
-
-    // Geld verteilen
-    const w = out.winner
-    const l = (1 - w) as 0 | 1
-    this.score[w]++
-    this.lossStreak[w] = 0
-    this.lossStreak[l]++
-    if (roundInHalf === 1) this.lostPistol[l] = true
-    for (const [id, n] of Object.entries(out.kills)) this.money[id] += n * ECON.kill
-    for (const i of [0, 1] as const)
-      for (const p of this.cfg.teams[i].players) {
-        let gain = i === w ? (out.reason === 'explodiert' ? ECON.winBomb : ECON.win) : lossBonus(this.lossStreak[i])
-        if (i === tIdx && i !== w && out.planted) gain += ECON.plantBonus
-        this.money[p.id] = Math.min(ECON.max, this.money[p.id] + gain)
-      }
-    this.kept = {}
-    for (const id of out.survivors) this.kept[id] = equip[id] === 'eco' ? undefined : equip[id]
-
-    const log: RoundLog = {
+    const open: OpenRound = {
       number,
       tIdx,
       plans,
       buys: buys as [BuyType, BuyType],
       equip,
-      moneyBefore,
       moneyBuy,
-      moneyAfter: { ...this.money },
-      winner: w,
-      reason: out.reason,
-      tTarget: out.tTarget,
-      planted: out.planted,
-      events: out.events,
-      frames: out.frames,
-      score: [...this.score] as [number, number],
-      timeouts: this.pendingNotes.length ? this.pendingNotes : undefined,
-      duration: out.duration,
+      live,
+      close: () => {
+        if (this.pending !== open) throw new Error('Runde ist schon abgeschlossen')
+        this.pending = null
+        return finish(live.outcome())
+      },
     }
-    this.pendingNotes = []
-    this.rounds.push(log)
-    return log
+    const finish = (out: RoundOutcome): RoundLog => {
+      // Geld verteilen
+      const w = out.winner
+      const l = (1 - w) as 0 | 1
+      this.score[w]++
+      this.lossStreak[w] = 0
+      this.lossStreak[l]++
+      if (roundInHalf === 1) this.lostPistol[l] = true
+      for (const [id, n] of Object.entries(out.kills)) this.money[id] += n * ECON.kill
+      for (const i of [0, 1] as const)
+        for (const p of this.cfg.teams[i].players) {
+          let gain = i === w ? (out.reason === 'explodiert' ? ECON.winBomb : ECON.win) : lossBonus(this.lossStreak[i])
+          if (i === tIdx && i !== w && out.planted) gain += ECON.plantBonus
+          this.money[p.id] = Math.min(ECON.max, this.money[p.id] + gain)
+        }
+      this.kept = {}
+      for (const id of out.survivors) this.kept[id] = equip[id] === 'eco' ? undefined : equip[id]
+
+      const log: RoundLog = {
+        number,
+        tIdx,
+        plans,
+        buys: buys as [BuyType, BuyType],
+        equip,
+        moneyBefore,
+        moneyBuy,
+        moneyAfter: { ...this.money },
+        winner: w,
+        reason: out.reason,
+        tTarget: out.tTarget,
+        planted: out.planted,
+        events: out.events,
+        frames: out.frames,
+        score: [...this.score] as [number, number],
+        timeouts: this.pendingNotes.length ? this.pendingNotes : undefined,
+        duration: out.duration,
+      }
+      this.pendingNotes = []
+      this.rounds.push(log)
+      return log
+    }
+    this.pending = open
+    return open
   }
 
   playAll(): this {
+    // Eine angefangene Runde läuft nach Plan zu Ende
+    if (this.pending) {
+      const o = this.pending
+      o.live.release()
+      while (!o.live.done) o.live.step()
+      o.close()
+    }
     while (!this.finished) this.playRound()
     return this
   }

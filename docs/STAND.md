@@ -108,22 +108,12 @@ Gemessen (im Labor, gegen Standard-Verteidigung): Auf B gewinnt eine Zange aus z
 
 Offen: Die Verteidigung genauso (Spieler auf Plätze stellen), Timeout-Vorschlag „Ab jetzt Setup X“, Platz A ist mit jedem Setup deutlich schwerer als B.
 
-## Highlights und Fragen von mrtz (seit 14.12.2026)
+## Fragen von mrtz (seit 14.12.2026)
 
 Anlass: Das Vorbereiten mit dem Taktikbuch trägt, das Zuschauen war langweilig.
 
-- **Highlights** (an als Start, abschaltbar): Gezeigt werden nur sehenswerte Runden. Das sind Pistolenrunden, Runden nach deiner Entscheidung, Clutches, Siege mit wenig Geld, Retakes allein, gerissene Serien, Matchball und letzte Runde. Etwa 7 von 21 Runden, dazu die Runden nach den Fragen. Sie starten kurz vor dem ersten Kampf. Die übrigen Runden erscheinen nur kurz als Ergebnis. Was den Ausgang verraten würde, steht erst danach im Ergebnis.
 - **mrtz fragt** zwischen zwei Runden, höchstens viermal pro Match, mit mindestens drei Runden Abstand, nur bei echten Mustern. Es gibt drei Anlässe: Der Gegner stapelt euer Ziel, dein Setup hat zweimal in Folge verloren, oder der Gegner kommt dreimal gleich auf denselben Platz. Zwei Antworten, die Wahl gilt vier Runden und kostet kein Timeout.
 - Gemessen (450 Matches): etwa 3 Fragen pro Match. Immer mrtz folgen: 51 % Matchpunkte, immer dranbleiben 47 %, ohne Fragen 48 %. Wer im Nachhinein immer die bessere Antwort wählt, kommt auf 63 %, darin steckt aber auch Glück. Es gibt also keine Antwort, die immer stimmt.
-
-## Liveticker statt Karte (seit 14.12.2026)
-
-Anlass: Auch mit Highlights und Fragen blieb das Zuschauen langweilig. Vermutung: Es fehlt die Bindung an die Spieler und an das, was auf dem Spiel steht, nicht die Darstellung.
-
-- Das Match läuft als Liveticker: jede Runde eine Karte mit Spielstand, Stichwort, einem Satz und dem gespielten Plan. Highlight-Runden wachsen live Zeile für Zeile. Ein Match dauert auf x5 etwa eine halbe Minute.
-- Die Karte gibt es weiter über „Karte zeigen“. Die Wahl bleibt gespeichert.
-- Fragen von mrtz, Timeouts und Halbzeit funktionieren im Ticker genauso.
-- Nächster Schritt: Spielerprofile mit Statistiken und Kader, damit man mitfiebert.
 
 ## Kader, Spielerprofile und Bestenliste (seit 14.12.2026)
 
@@ -135,6 +125,20 @@ Ziel: Bindung an die Spieler, damit man mitfiebert.
 - **Neuer Bereich „Kader“ in der Leiste:** Spieler mit Sternen, Form und Bewertung. Im Profil stehen Formkurve, Saisonzahlen, die beste Aufgabe und alle Werte mit Liga-Schnitt und Zuwachs.
 - **In der Liga:** Bestenliste nach Bewertung, Kills pro Runde, ersten Kills und Clutches, dazu die besten Spieler pro Rolle.
 - Noch offen aus dem Entwurf 2-Kader: Alter, Land, Verträge, Gehälter, Chemie, Charakterzüge und Scouting.
+
+## Runden selbst führen (seit 22.12.2026)
+
+Anlass: Zuschauen blieb langweilig, egal in welcher Form. Jetzt gibst du die Befehle. Highlights, Liveticker und die alte Abspiel-Karte sind dafür entfallen.
+
+- **Vor jeder Runde die Wahl:** Runde selbst führen, Runde simulieren oder das ganze Match simulieren. Mitten in einer geführten Runde geht auch „Rest simulieren“.
+- **Sicht:** Gegner siehst du nur, wenn einer deiner Spieler sie sieht: nach vorn im Kegel weit, rundum nur nah. Danach bleibt sieben Sekunden ein Fragezeichen an der letzten Stelle. Schritte in der Nähe hört man ungefähr, als blaue Ringe.
+- **Befehle:** Spieler ziehen oder antippen und dann das Ziel antippen. Beim Ziehen siehst du vorab, was er von dort sehen würde. Dazu „Auf A“, „Auf B“ und „Halten“ für alle oder die Ausgewählten. Beim Befehlen läuft Zeitlupe. Wer schlecht kommuniziert, reagiert später. Ohne Befehl gilt der Plan.
+- **Granaten:** Rauch nimmt 16 Sekunden die Sicht, Blend macht 3,5 Sekunden fast wehrlos. Der Vorrat hängt vom Einkauf und vom Granaten-Regler ab.
+- **Anfragen:** Deine Leute fragen nach Rauch, Blend und Rotation. Ohne Antwort verfällt eine Granate, beim Rotieren entscheidet das Team selbst.
+- **Unter Druck:** Fällt nebenan ein Mitspieler, trifft man zwei Sekunden schlechter. Gilt nur in geführten Runden, für beide Teams.
+- **Gemessen** (je 60 Matches gegen alle drei Gegner, Anteil gewonnener Runden): simuliert 46 %, geführt ohne einen Befehl 44 %, nur Anfragen bestätigen 51 %, einfacher kluger Test-Coach 55 %, planlos 30 %.
+- **Technik:** `openRound()` in `src/sim/round.ts` rechnet die Runde Schritt für Schritt, `src/sim/command.ts` enthält Befehle, Sicht und Granaten. Simulierte Runden sind bitgenau gleich geblieben. `src/viewer/LiveView.ts` zeichnet nur.
+- **Noch offen:** Die Gegner nutzen Rauch und Blend nicht sichtbar, sondern wie bisher nur über ihre Werte. Es gibt nur die Map Hafen.
 
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 

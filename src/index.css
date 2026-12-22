@@ -55,3 +55,10 @@ body {
   color: var(--color-ink-3);
 }
 }
+
+/* Ergebnis einer geführten Runde */
+@keyframes ergebnis {
+  from {
+    opacity: 0;
+  }
+}
