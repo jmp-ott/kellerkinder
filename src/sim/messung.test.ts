@@ -536,7 +536,6 @@ describe.runIf(RUN)('Messung', () => {
 
 // ---------- Zusatzmessungen (MESSUNG2=1) ----------
 import { MAX_ROUNDS, WIN_ROUNDS } from './match'
-import { SPEED_RATE, frameAt, paceAt, type Speed } from '../viewer/playback'
 import type { Role } from './types'
 
 /** Match-Siegchance bei fester Runden-Siegchance p (bis 13, höchstens 24 Runden, 12:12 unentschieden) */
@@ -554,23 +553,6 @@ function matchOdds(p: number): { win: number; draw: number } {
   return { win, draw }
 }
 
-/** So lange dauert ein Match auf dem iPhone, in Sekunden (wie die Schleife im Match-Bildschirm) */
-function wallTime(m: Match, speed: Speed): number {
-  const banner: Record<Speed, number> = { 1: 2, 2: 1.4, 5: 0.7 }
-  let total = 0
-  const dt = 1 / 60
-  for (const r of m.rounds) {
-    let t = 0
-    while (t < r.duration + 0.8) {
-      const pace = paceAt(r, t, frameAt(r, t), m.cfg.teams)
-      t += dt * SPEED_RATE[speed] * pace.factor
-      total += dt
-    }
-    total += banner[speed]
-  }
-  return total
-}
-
 describe.runIf(!!ENV.MESSUNG2)('Zusatzmessung', () => {
   it('Band, Dauer, Spieler-Passung, Abklingen', () => {
     out('\n## 6. Runde gegen Match: Was bedeutet ein Vorteil pro Runde fürs ganze Match?\n')
@@ -579,17 +561,6 @@ describe.runIf(!!ENV.MESSUNG2)('Zusatzmessung', () => {
       const o = matchOdds(p)
       row([pct(p), pct(o.win), pct(o.draw), pct(o.win + o.draw / 2)])
     }
-
-    out('\n## 7. Wie lange dauert ein Match auf dem iPhone?\n')
-    const def = fixed(attackPlan({ tactic: 'default', ziel: 'offen' }))
-    const ms: Match[] = []
-    for (let seed = 1; seed <= 60; seed++) ms.push(new Match(config(seed * 3 + 2, 'kraken', def, aiPlanner('kraken'))).playAll())
-    const close = ms.filter((m) => Math.min(...m.score) >= 11)
-    const clear = ms.filter((m) => Math.min(...m.score) <= 6)
-    head(['Tempo', 'alle Kraken-Matches', 'enge (beide ≥ 11)', 'klare (Verlierer ≤ 6)'])
-    const avg = (xs: Match[], s: Speed) => (xs.length ? `${Math.round(xs.reduce((a, m) => a + wallTime(m, s), 0) / xs.length)} s` : '–')
-    for (const s of [1, 2, 5] as const) row([`x${s}${s === 2 ? ' (Start)' : ''}`, avg(ms, s), avg(close, s), avg(clear, s)])
-    out(`\n(${ms.length} Matches, davon ${close.length} eng und ${clear.length} klar. Ohne Halbzeit-Pause und Timeouts.)`)
 
     out('\n## 8. Wirkt Spieler-Passung?\n')
     out(

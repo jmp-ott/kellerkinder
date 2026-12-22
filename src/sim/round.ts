@@ -1,6 +1,7 @@
 // Eine Runde: Bewegungen und Duelle in halben Sekunden.
 // Ergebnis ist ein Protokoll (Bilder und Ereignisse), das der Viewer nur abspielt.
 
+import { LiveControl, type Command, type Request, type Smoke } from './command'
 import { NODES, RETAKE_STAGE, ROUTES, SITE_RADIUS, SPOTS, T_SIDE, clearLine, dist, nearestReachableNode, shortestPath, zoneName, type Spot } from './map'
 import type { Rng } from './rng'
 import { ROLE_TASK, classify, fit, setupFromTactic, templateOrders, type Aufgabe, type Order } from './setup'
@@ -49,6 +50,10 @@ export const TUNING = {
   crossfire: 0.4,
   /** Vorteil beim gemeinsamen Retake aus einem Stack */
   retake: 1.2,
+  /** Geblendet trifft man kaum */
+  blind: 4,
+  /** Unter Beschuss trifft man schlechter, nur in geführten Runden */
+  press: 0.7,
   /** ... stehen aber gegen langsame Angriffe offen */
   aggrExposed: 0,
 }
@@ -81,13 +86,13 @@ export interface RoundOutcome {
   kills: Record<string, number>
 }
 
-interface Point {
+export interface Point {
   x: number
   y: number
   node?: string
 }
 
-interface Agent {
+export interface Agent {
   p: Player
   team: 0 | 1
   side: Side
@@ -111,7 +116,41 @@ interface Agent {
   order?: Order
   jx: number
   jy: number
+  /** Folgt einem Befehl des Coachs statt dem Plan */
+  manual?: boolean
+  /** Geblendet bis zu dieser Zeit */
+  blindUntil: number
+  /** Unter Druck durch Beschuss bis zu dieser Zeit */
+  pressUntil: number
 }
+
+/** Eine laufende Runde: Schritt für Schritt gerechnet, der Coach kann eingreifen */
+export interface LiveRound {
+  readonly agents: Agent[]
+  readonly events: RoundEvent[]
+  readonly tIdx: 0 | 1
+  readonly t: number
+  readonly target: Site
+  readonly planted: Site | null
+  readonly plantedAt: number
+  readonly bomb: Point | null
+  readonly plantProgress: number
+  readonly defuseProgress: number
+  readonly smokes: Smoke[]
+  readonly control: LiveControl | null
+  readonly done: boolean
+  readonly winner: 0 | 1 | null
+  readonly reason: EndReason
+  /** Einen Zeitschritt (DT) weiterrechnen */
+  step(): void
+  /** Der Coach übernimmt Team i */
+  takeOver(i: 0 | 1): LiveControl
+  /** Der Coach gibt ab: Der Rest läuft nach Plan */
+  release(): void
+  outcome(): RoundOutcome
+}
+
+export type { Command, Request }
 
 /** Wo die Täuscher Druck machen: nah genug für Lärm, weit genug für keinen Kampf */
 const FAKE_POINT: Record<Site, { x: number; y: number; node: string }> = {
@@ -123,6 +162,12 @@ const other = (s: Site): Site => (s === 'A' ? 'B' : 'A')
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 export function simulateRound(setup: RoundSetup): RoundOutcome {
+  const live = openRound(setup)
+  while (!live.done) live.step()
+  return live.outcome()
+}
+
+export function openRound(setup: RoundSetup): LiveRound {
   const { rng, tIdx } = setup
   const cIdx = (1 - tIdx) as 0 | 1
   const tSet = setup.teams[tIdx]
@@ -160,9 +205,14 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         anchor: false,
         jx,
         jy,
+        blindUntil: -1,
+        pressUntil: -1,
       })
     })
   }
+  let control: LiveControl | null = null
+  /** Führt der Coach diesen Spieler gerade selbst? */
+  const led = (a: Agent) => !!control && a.team === control.team && !!a.manual
   const ts = agents.filter((a) => a.side === 'T')
   const cts = agents.filter((a) => a.side === 'CT')
   const byRole = (list: Agent[], role: string) => list.find((a) => a.p.role === role) ?? list[0]
@@ -273,7 +323,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     for (const a of ts) {
       const o = a.order!
       const start = delays.get(a)! * 0.4 + (o.aufgabe === 'erster' ? 0 : 0.5) + (o.aufgabe === 'lurk' ? 4 : 0)
-      at(start, () => followRoute(a, ROUTES[`${target}_${o.weg.slice(2)}`].path))
+      at(start, () => !led(a) && followRoute(a, ROUTES[`${target}_${o.weg.slice(2)}`].path))
     }
     at(2, () => events.push({ t: 2, type: 'execute', team: tIdx, tactic, site: target }))
   } else {
@@ -284,7 +334,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         fakeActive = true
         // Die Täuscher machen Lärm vor dem Platz, ohne hineinzulaufen
         const f = FAKE_POINT[fakeSite]
-        for (const a of noisy) if (a.alive) routeTo(a, f.node, { x: f.x + a.jx, y: f.y + a.jy })
+        for (const a of noisy) if (a.alive && !led(a)) routeTo(a, f.node, { x: f.x + a.jx, y: f.y + a.jy })
       })
     }
     at(execTime, () => {
@@ -292,7 +342,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       events.push({ t: execTime, type: 'execute', team: tIdx, tactic, site: target })
       for (const a of ts) {
         if (!a.alive) continue
-        at(execTime + delays.get(a)! + LATE[a.order!.aufgabe], () => a.alive && !planted && goSite(a, target))
+        at(execTime + delays.get(a)! + LATE[a.order!.aufgabe], () => a.alive && !planted && !led(a) && goSite(a, target))
       }
     })
   }
@@ -316,6 +366,8 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     s += TUNING.equip[a.equip]
     s -= ((100 - a.hp) / 100) * 1.5
     if (t < a.busyUntil) s -= 0.8
+    if (t < a.blindUntil) s -= TUNING.blind
+    if (t < a.pressUntil) s -= TUNING.press
     // Wer steht und wartet, hat den Vorteil gegen den, der läuft
     // Wer angreift, muss um die Ecke: vor dem Legen die Angreifer, danach die Verteidiger
     const oPushes = moving(o, t) || (planted ? o.side === 'CT' : o.side === 'T')
@@ -383,7 +435,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     const komm = avg(cts, 'kommunikation')
     const sv = avg(cts, 'spielverstaendnis')
     const delay = 2.5 + (20 - komm) / 5 + rng.range(0, 2)
-    at(t + delay, () => {
+    const rotate = () => {
       if (planted) return
       let fooled = false
       let seen = ts.filter((a) => a.alive && dist(a.x, a.y, NODES[s].x, NODES[s].y) < 120).length
@@ -398,7 +450,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
       }
       let count = 0
       for (const c of cts) {
-        if (!c.alive || c.inContact || c.spot?.site === s) continue
+        if (!c.alive || c.inContact || c.spot?.site === s || led(c)) continue
         const isMid = c.spot?.site === 'mid'
         let go: boolean
         if (seen >= 3) go = isMid || !c.anchor
@@ -410,6 +462,11 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         count++
       }
       if (count) events.push({ t: t + delay, type: 'rotate', team: cIdx, site: s, count })
+    }
+    at(t + delay, () => {
+      // Führst du die Verteidigung, fragt dein Team vor dem Rotieren
+      if (control?.team === cIdx && !planted) control.askRotate(s, rotate)
+      else rotate()
     })
   }
 
@@ -444,13 +501,16 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     for (const m of agents) if (m.alive && m.team === l.team && dist(m.x, m.y, l.x, l.y) < 95) m.tradeVs = { id: w.p.id, until: t + 3 }
     w.busyUntil = t + 0.8
     if (rng.chance(0.6)) w.hp = Math.max(1, w.hp - rng.int(8, 75))
+    if (control) for (const m of agents) if (m.alive && m.team === l.team && dist(m.x, m.y, l.x, l.y) < 60) m.pressUntil = t + 2
   }
 
-  while (winner === null) {
+  const step = () => {
+    if (winner !== null) return
     t = Math.round((t + DT) * 10) / 10
 
     jobs.sort((a, b) => a.t - b.t)
     while (jobs.length && jobs[0].t <= t) jobs.shift()!.run()
+    control?.tick(t)
 
     // Kontakte finden
     const alive = agents.filter((a) => a.alive)
@@ -461,7 +521,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         if (a.side === 'T' && b.side === 'CT') {
           const d = dist(a.x, a.y, b.x, b.y)
           // Duelle nur bei freier Sicht, Wände schützen
-          if (d < CONTACT && clearLine(a.x, a.y, b.x, b.y)) {
+          if (d < CONTACT && clearLine(a.x, a.y, b.x, b.y) && !(control && d > 22 && control.smoked(a.x, a.y, b.x, b.y))) {
             pairs.push([a, b, d])
             a.inContact = true
             b.inContact = true
@@ -513,6 +573,12 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     const tAlive = ts.filter((a) => a.alive)
     const cAlive = cts.filter((a) => a.alive)
 
+    // Führst du den Angriff, zählt der Platz, auf dem deine Leute stehen
+    if (control?.team === tIdx && !planted) {
+      const on = (s: Site) => tAlive.filter((a) => dist(a.x, a.y, NODES[s].x, NODES[s].y) < SITE_RADIUS).length
+      if (on('A') !== on('B')) target = on('A') > on('B') ? 'A' : 'B'
+    }
+
     // Bombe legen
     if (!planted) {
       const site = target
@@ -529,13 +595,14 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
           // Verteidiger sammeln sich und holen den Platz gemeinsam zurück, Angreifer sichern ihn
           const st = NODES[RETAKE_STAGE[site]]
           for (const c of cAlive) {
+            if (led(c)) continue
             const near = dist(c.x, c.y, n.x, n.y) < 110
             if (near) c.way = []
             else routeTo(c, st.id, { x: st.x + c.jx, y: st.y + c.jy })
           }
           retakeGo = false
           for (const a of tAlive)
-            if (a !== planter) {
+            if (a !== planter && !led(a)) {
               a.way = []
               goSite(a, site)
             }
@@ -558,7 +625,7 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
         const ready = cAlive.every((c) => !c.way.length || dist(c.x, c.y, st.x, st.y) < 30)
         if (ready || t - plantedAt > 20) retakeGo = true
       }
-      if (retakeGo) for (const c of cAlive) if (!c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) routeTo(c, planted, { x: bomb.x, y: bomb.y })
+      if (retakeGo) for (const c of cAlive) if (!led(c) && !c.way.length && dist(c.x, c.y, bomb.x, bomb.y) > 20) routeTo(c, planted, { x: bomb.x, y: bomb.y })
     }
 
     if (winner === null) {
@@ -580,15 +647,74 @@ export function simulateRound(setup: RoundSetup): RoundOutcome {
     record()
   }
 
-  return {
-    winner,
-    reason,
-    tTarget: target,
-    planted,
-    events: events.sort((a, b) => a.t - b.t),
-    frames,
-    duration: t,
-    survivors: agents.filter((a) => a.alive).map((a) => a.p.id),
-    kills,
+  const live: LiveRound = {
+    agents,
+    events,
+    tIdx,
+    get t() {
+      return t
+    },
+    get target() {
+      return target
+    },
+    get planted() {
+      return planted
+    },
+    get plantedAt() {
+      return plantedAt
+    },
+    get bomb() {
+      return bomb
+    },
+    get plantProgress() {
+      return plantProgress / PLANT_TIME
+    },
+    get defuseProgress() {
+      return defuseProgress / DEFUSE_TIME
+    },
+    get smokes() {
+      return control?.smokes ?? []
+    },
+    get control() {
+      return control
+    },
+    get done() {
+      return winner !== null
+    },
+    get winner() {
+      return winner
+    },
+    get reason() {
+      return reason
+    },
+    step,
+    takeOver(i) {
+      control ??= new LiveControl(live, i, setup.teams[i])
+      return control
+    },
+    release() {
+      if (!control) return
+      const team = control.team
+      control = null
+      for (const a of agents) {
+        if (a.team !== team || !a.alive || !a.manual) continue
+        a.manual = false
+        // Zurück in den Plan: Angreifer auf das Ziel, Verteidiger auf ihren Platz oder zur Bombe
+        if (a.side === 'T') goSite(a, planted ?? target)
+        else if (!planted && a.spot) routeTo(a, a.spot.node, { x: a.spot.x, y: a.spot.y })
+      }
+    },
+    outcome: () => ({
+      winner: winner!,
+      reason,
+      tTarget: target,
+      planted,
+      events: events.sort((a, b) => a.t - b.t),
+      frames,
+      duration: t,
+      survivors: agents.filter((a) => a.alive).map((a) => a.p.id),
+      kills,
+    }),
   }
+  return live
 }
