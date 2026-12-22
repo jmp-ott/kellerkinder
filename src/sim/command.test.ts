@@ -61,11 +61,11 @@ const smart: Bot = (c, o, mem) => {
   if (foe && t - Number(mem.blend ?? -9) > 3 && c.throwAt('blend', foe)) mem.blend = t
   if (o.tIdx === 0) {
     const site: Site = o.number % 2 ? 'A' : 'B'
-    const stage = site === 'A' ? { x: 50, y: 175 } : { x: 170, y: 298 }
+    const stage = site === 'A' ? { x: 60, y: 330 } : { x: 330, y: 572 }
     if (t === 0) c.send(ids(c), stage)
     if (!mem.go && t > 3 && c.own.filter((a) => a.alive).every((a) => dist(a.x, a.y, stage.x, stage.y) < 25)) {
       mem.go = 1
-      c.throwAt('rauch', site === 'A' ? { x: 140, y: 62 } : { x: 308, y: 232 })
+      c.throwAt('rauch', site === 'A' ? { x: 212, y: 62 } : { x: 606, y: 440 })
       c.sendSite(ids(c), site)
     }
   }
@@ -98,13 +98,13 @@ describe('Runden selbst führen', () => {
     const o = newMatch(3).openRound()
     const c = o.live.takeOver(0)
     const a = c.own[1]
-    c.send([a.p.id], { x: 179, y: 120 })
-    for (let k = 0; k < 60 && !o.live.done && a.alive; k++) {
+    c.send([a.p.id], { x: 326, y: 250 })
+    for (let k = 0; k < 90 && !o.live.done && a.alive; k++) {
       o.live.step()
       expect(isFloor(a.x, a.y)).toBe(true)
       if (a.manual && !a.way.length) break
     }
-    if (a.alive) expect(dist(a.x, a.y, 179, 120)).toBeLessThan(3)
+    if (a.alive) expect(dist(a.x, a.y, 326, 250)).toBeLessThan(3)
   })
 
   it('wer besser kommuniziert, reagiert schneller', () => {

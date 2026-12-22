@@ -8,7 +8,7 @@ Diese Datei hält fest, was gebaut ist, was entschieden wurde und was später ko
 | --- | --- |
 | 1. Gerüst, GitHub, Pages, PWA | fertig |
 | 2. Simulation und Balance-Tests | fertig |
-| 3. Match-Viewer (PixiJS) | fertig |
+| 3. Match-Viewer (erst PixiJS, jetzt Three.js) | fertig |
 | 4. Taktik-Bildschirm | fertig |
 | 5. Timeout | fertig |
 | 6. Debrief | fertig |
@@ -137,7 +137,7 @@ Anlass: Zuschauen blieb langweilig, egal in welcher Form. Jetzt gibst du die Bef
 - **Anfragen:** Deine Leute fragen nach Rauch, Blend und Rotation. Ohne Antwort verfällt eine Granate, beim Rotieren entscheidet das Team selbst.
 - **Unter Druck:** Fällt nebenan ein Mitspieler, trifft man zwei Sekunden schlechter. Gilt nur in geführten Runden, für beide Teams.
 - **Gemessen** (je 60 Matches gegen alle drei Gegner, Anteil gewonnener Runden): auf dem neuen Hafen: simuliert 48 %, geführt ohne einen Befehl 51 %, nur Anfragen bestätigen 58 %, einfacher kluger Test-Coach 57 %, planlos 34 %.
-- **Technik:** `openRound()` in `src/sim/round.ts` rechnet die Runde Schritt für Schritt, `src/sim/command.ts` enthält Befehle, Sicht und Granaten. Simulierte Runden sind bitgenau gleich geblieben. `src/viewer/LiveView.ts` zeichnet nur.
+- **Technik:** `openRound()` in `src/sim/round.ts` rechnet die Runde Schritt für Schritt, `src/sim/command.ts` enthält Befehle, Sicht und Granaten. Simulierte Runden sind bitgenau gleich geblieben. Gezeichnet wird in `src/viewer/lage/`.
 - **Noch offen:** Die Gegner nutzen Rauch und Blend nicht sichtbar, sondern wie bisher nur über ihre Werte. Es gibt nur die Map Hafen.
 
 ## Neuer Hafen und Taktikvorschau (seit 22.12.2026)
@@ -153,19 +153,29 @@ Anlass: Die Karte war zu simpel und die Vorschau im Taktikbuch rudimentär.
 - **Stellschrauben geändert:** mehr Zufall im Duell, Vorteil fürs Halten etwas höher, Zange kleiner, vorgeschobene Verteidiger gegen langsame Angriffe anfälliger, Blend schwächer.
 - **Offen:** Gegner werfen noch keine sichtbaren Granaten.
 
-## 3D-Lagekarte als Probe (seit 22.12.2026)
+## 3D-Lagekarte (seit 22.12.2026)
 
-Anlass: Die Ansicht sah noch nicht nach Commander-Bildschirm aus. Die Probe läuft neben der 2D-Karte, umschalten geht mit dem Knopf unten links auf der Karte. Die Wahl wird gemerkt, Standard ist 3D.
+Anlass: Die Ansicht sah noch nicht nach Commander-Bildschirm aus. jmp-ott hat die Probe auf dem iPhone bestätigt (sieht viel schöner aus, läuft flüssig). Sie ersetzt jetzt die 2D-Karte, PixiJS ist entfernt.
 
-- **Technik:** Three.js (`src/viewer/lage/`), wird erst beim Match geladen. Beide Ansichten erfüllen `RoundView` in `src/viewer/view.ts` und zeichnen nur, die Simulation ist unverändert.
+- **Technik:** Three.js (`src/viewer/lage/`), wird erst beim Match geladen und zeichnet nur.
 - **Bild:** gesehene Flächen hell und farbig, der Rest kühl und dunkel. Um das Spielfeld steht ein ganzes Terminal als Kulisse, betretbar ist nur die Fläche im Zaun.
-- **Bedienung:** Spieler ziehen oder antippen gibt Befehle, ein Finger auf freier Fläche schiebt, zwei Finger zoomen und drehen, „Überblick“ setzt zurück.
 - **Leistung:** Schatten werden nur einmal berechnet. Ruckelt es dauerhaft, wird die Auflösung von selbst gröber.
-- **Offen:** auf dem echten iPhone prüfen. Gefällt die Probe, ersetzt sie PixiJS im Match. Danach kommt der größere Hafen (etwa drei- bis vierfache Fläche), dann Drohne, Scan und sichtbare Granaten der Gegner.
+
+## Großer Hafen (seit 22.12.2026)
+
+Anlass: „nur die karte ist immer noch sehr klitzeklein“. Das Gelände hat jetzt etwa die vierfache Fläche.
+
+- **Karte:** Kaimauer, Containergasse und Mitte als drei lange Bahnen mit Querwegen, dazu Lagerhaus mit vier Toren, Hafenverwaltung und Gleise mit Güterzug im Osten. Weiter sechs Wege, drei auf jeden Platz.
+- **Laufwege:** Alle laufen, sehen, hören und werfen weiter als vorher. Verteidiger rennen beim Rotieren, solange kein Gegner in der Nähe ist. Liegt noch ein Verteidiger versteckt am Platz, holen ihn zwei Angreifer heraus, bevor gelegt wird.
+- **Täuschung:** Sie wirkt stärker. Wer darauf hereinfällt, zögert beim nächsten Alarm länger.
+- **Kamera:** folgt dem eigenen Team und hält beim Befehlen still. Wer selbst schiebt oder zoomt, übernimmt sie, „Folgen“ gibt sie zurück, „Überblick“ zeigt alles. Ein Befehl, der bis an den Rand gezogen wird, schiebt die Karte nach. Ein Tipp auf einen Namen holt den Spieler ins Bild. Pfeile am Rand zeigen Kämpfe, Anfragen und die Bombe außerhalb des Bildes.
+- **Gemessen** (gleich starke Teams): Die Verteidigung gewinnt 46 % der Runden. Alle fünf über denselben Weg bringen dem Angriff 46 bis 57 %.
+- **Gegner:** Ostwall stapelt etwas seltener, stellt sich langsamer um und zielt minimal schlechter, damit es der schlagbare Gegner bleibt.
+- **Offen:** Drohne, Scan und sichtbare Granaten der Gegner. Die Werte der Test-Coaches weiter oben stammen noch vom kleineren Hafen.
 
 ## Balance über ganze Saisons (Test in `season.test.ts`)
 
-Auf dem neuen Hafen (16 Saisons, Siege): immer Rush auf B 31 %, Rush mit offenem Ziel 37 %, Default mit offenem Ziel 49 %. Die folgende Tabelle stammt noch von der alten Karte.
+Auf dem ersten neuen Hafen (16 Saisons, Siege): immer Rush auf B 31 %, Rush mit offenem Ziel 37 %, Default mit offenem Ziel 49 %. Die folgende Tabelle stammt noch von der alten Karte.
 
 Gemessen über 60 simulierte Saisons nach der Reparatur:
 

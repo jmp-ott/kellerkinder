@@ -5,8 +5,7 @@ import { AdditiveBlending, NormalBlending, PCFShadowMap, PerspectiveCamera, Plan
 import { FLASH_RADIUS, GHOST_TIME, NEAR_RANGE, SMOKE_RADIUS, SMOKE_TIME, THROW_RANGE, VIEW_ANGLE, VIEW_RANGE, walkPath } from '../../sim/command'
 import { MAP_SIZE, NODES, OUTER, SITE_RADIUS, coverNear, dist } from '../../sim/map'
 import type { Agent, LiveRound, Point } from '../../sim/round'
-import type { ViewState } from '../LiveView'
-import type { Cue, Kamera, RoundView } from '../view'
+import type { Cue, Kamera, RoundView, ViewState } from '../view'
 import { visionPoly } from '../vision'
 import { FIGUR_HOEHE, Figuren, type Figur } from './figur'
 import { LAMPEN, NEBEL, baueWelt, rauchTextur, scheinTextur, type Welt } from './welt'
@@ -32,10 +31,9 @@ interface Funke {
 const klemm = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
 export class Lage3D implements RoundView {
-  readonly fingerAbstand = 0
   onCue: ((cue: Cue) => void) | null = null
   private renderer: WebGLRenderer
-  private cam = new PerspectiveCamera(FOV, 1, 8, 2600)
+  private cam = new PerspectiveCamera(FOV, 1, 10, 4200)
   private licht: Licht
   private welt: Welt
   private figuren: Figuren
@@ -68,6 +66,8 @@ export class Lage3D implements RoundView {
   private soll = { x: MITTE.x, z: MITTE.y, d: 700, yaw: 0, neig: 0 }
   private ist = { x: MITTE.x, z: MITTE.y, d: 1000, yaw: -0.5, neig: 0 }
   private dUeber = 700
+  /** Bleibt die Kamera am eigenen Team? */
+  private folgt = true
   private strahl = new Raycaster()
   private grund = new Plane(new Vector3(0, 1, 0), 0)
 
@@ -119,13 +119,14 @@ export class Lage3D implements RoundView {
     this.cam.setViewOffset(w, h, 0, 24, w, h)
     this.cam.updateProjectionMatrix()
     const t = Math.tan((FOV * Math.PI) / 360)
-    this.dUeber = Math.max(183 / (t * this.cam.aspect), (158 / t) * (h / (h - 58)))
+    this.dUeber = Math.max((OUTER[2] / 2 + 48) / (t * this.cam.aspect), ((OUTER[3] / 2 + 4) / t) * (h / (h - 58)))
     this.soll.d *= this.dUeber / war
   }
 
   // ---------- Kamera ----------
   readonly kamera: Kamera = {
     schieben: (dx, dy) => {
+      this.folgt = false
       const k = (2 * this.ist.d * Math.tan((FOV * Math.PI) / 360)) / this.h
       const c = Math.cos(this.ist.yaw)
       const s = Math.sin(this.ist.yaw)
@@ -137,6 +138,7 @@ export class Lage3D implements RoundView {
       }
     },
     zoomen: (f, x, y) => {
+      this.folgt = false
       const vorher = this.soll.d
       this.soll.d = klemm(this.soll.d / f, 130, this.dUeber * 1.12)
       // Der Punkt unter den Fingern bleibt ungefähr, wo er ist
@@ -152,9 +154,49 @@ export class Lage3D implements RoundView {
     neigen: (dy) => {
       this.soll.neig = klemm(this.soll.neig + dy * 0.005, -0.5, 0.45)
     },
+    folgen: () => {
+      this.folgt = true
+      this.soll.neig = 0
+    },
+    zeigen: (p) => {
+      const [x, y] = this.px(p.x, 6, p.y)
+      if (x > 34 && y > 60 && x < this.w - 34 && y < this.h - 60) return
+      this.soll.x = p.x
+      this.soll.z = p.y
+      this.soll.d = Math.min(this.soll.d, this.dUeber * 0.6)
+    },
     ueberblick: () => {
+      this.folgt = false
       this.soll = { x: MITTE.x, z: MITTE.y, d: this.dUeber, yaw: Math.round(this.ist.yaw / (Math.PI * 2)) * Math.PI * 2, neig: 0 }
     },
+  }
+
+  /** Hält das eigene Team im Bild. Beim Befehlen steht die Karte still */
+  private folge(s: ViewState, pos: (a: Agent) => [number, number], dt: number, sofort: boolean) {
+    if (!this.folgt || s.selected.size || s.drag || s.aim) return
+    const own = s.control.own.filter((a) => a.alive)
+    let [x, z, d] = [MITTE.x, MITTE.y, this.dUeber]
+    if (own.length && !s.reveal) {
+      const p = own.map(pos)
+      // Wer gerade gesehen wird, gehört mit ins Bild
+      for (const e of s.control.enemies) if (e.alive && s.control.seen.has(e.p.id)) p.push(pos(e))
+      const xs = p.map((q) => q[0])
+      const zs = p.map((q) => q[1])
+      const [x1, x2, z1, z2] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
+      const t = Math.tan((FOV * Math.PI) / 360)
+      x = (x1 + x2) / 2
+      z = (z1 + z2) / 2
+      d = klemm(Math.max(((x2 - x1) / 2 + 62) / (t * this.cam.aspect), ((z2 - z1) / 2 + 88) / t), this.dUeber * 0.42, this.dUeber)
+      // Am Rand des Hafens nicht aufs offene Wasser schauen
+      const rahmen = (v: number, von: number, lang: number, halb: number, luft: number) =>
+        halb - luft >= lang / 2 ? von + lang / 2 : klemm(v, von + halb - luft, von + lang - halb + luft)
+      x = rahmen(x, OUTER[0], OUTER[2], d * t * this.cam.aspect, 34)
+      z = rahmen(z, OUTER[1], OUTER[3], d * t, 66)
+    }
+    const q = sofort ? 1 : 1 - Math.exp(-dt * 1.5)
+    this.soll.x += (x - this.soll.x) * q
+    this.soll.z += (z - this.soll.z) * q
+    this.soll.d += (d - this.soll.d) * q
   }
 
   /** Von weit oben fast senkrecht, aus der Nähe flacher */
@@ -225,6 +267,7 @@ export class Lage3D implements RoundView {
 
   private neueRunde(live: LiveRound, flashes: number) {
     this.round = live
+    this.folgt = true
     // Wer mitten in der Runde umschaltet, soll nicht alle Treffer noch einmal sehen
     this.eventIdx = live.events.length
     this.flashIdx = flashes
@@ -342,7 +385,8 @@ export class Lage3D implements RoundView {
 
   render(s: ViewState) {
     const { live, control } = s
-    if (this.round !== live) this.neueRunde(live, control.flashes.length)
+    const neu = this.round !== live
+    if (neu) this.neueRunde(live, control.flashes.length)
     // Zu langsam? Dann lieber etwas gröber als ruckelig. Im Stromsparmodus sind 30 Bilder (33 ms) normal
     const jetzt = performance.now()
     const ms = jetzt - this.zuletzt
@@ -359,17 +403,17 @@ export class Lage3D implements RoundView {
     const echt = Math.min(0.05, ms / 1000)
     this.uhr += echt
     const zeit = this.uhr
-    this.stelleKamera(echt)
-    const u = this.licht.uniforms
-    u.uZeit.value = zeit
-    this.scan += echt
-    u.uScan.value = this.scan < 1.3 ? this.scan * 260 : -1
-    this.licht.leeren()
-
     const pos = (a: Agent): [number, number] => {
       const p = s.prev.get(a.p.id)
       return p && a.alive ? [p[0] + (a.x - p[0]) * s.k, p[1] + (a.y - p[1]) * s.k] : [a.x, a.y]
     }
+    this.folge(s, pos, echt, neu)
+    this.stelleKamera(echt)
+    const u = this.licht.uniforms
+    u.uZeit.value = zeit
+    this.scan += echt
+    u.uScan.value = this.scan < 1.3 ? this.scan * 340 : -1
+    this.licht.leeren()
     this.ereignisse(s, pos)
 
     // ---------- Figuren ----------
@@ -697,11 +741,45 @@ export class Lage3D implements RoundView {
     }
 
     this.spieler(s, at, lebend, zeit)
+    if (!s.reveal) {
+      for (const a of control.own) if (a.alive && a.inContact && live.t > 0) this.amRand(at.get(a.p.id)!, '#FF5C5C', zeit)
+      if (control.request) this.amRand([control.request.at.x, control.request.at.y], GOLD, zeit)
+      if (bombe) this.amRand([bombe.x, bombe.y], '#FF5C5C', zeit)
+    }
 
     if (this.blitz > 0) {
       g.fillStyle = `rgba(255,255,255,${this.blitz})`
       g.fillRect(0, 0, w, h)
     }
+  }
+
+  /** Pfeil am Bildrand, wenn etwas Wichtiges außerhalb passiert */
+  private amRand([mx, mz]: [number, number], farbe: string, zeit: number) {
+    const { g, w, h } = this
+    const [x, y] = this.px(mx, 6, mz)
+    if (x > 0 && y > 0 && x < w && y < h) return
+    const [cx, cy] = [w / 2, h / 2]
+    const [dx, dy] = [x - cx, y - cy]
+    const k = Math.min((cx - 18) / Math.abs(dx || 0.01), (cy - 18) / Math.abs(dy || 0.01))
+    g.save()
+    g.translate(cx + dx * k, cy + dy * k)
+    g.rotate(Math.atan2(dy, dx))
+    g.scale(1 + Math.sin(zeit * 7) * 0.1, 1 + Math.sin(zeit * 7) * 0.1)
+    g.beginPath()
+    for (const [a, b] of [
+      [12, 0],
+      [-7, -10],
+      [-3, 0],
+      [-7, 10],
+    ])
+      g.lineTo(a, b)
+    g.closePath()
+    g.fillStyle = farbe
+    g.strokeStyle = '#0A0A0B'
+    g.lineWidth = 2
+    g.stroke()
+    g.fill()
+    g.restore()
   }
 
   /** Eckwinkel, Höhe und Kompass wie im Bild einer Drohne */

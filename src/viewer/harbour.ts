@@ -1,6 +1,6 @@
 // Malt den Hafen bei Nacht einmal auf eine Leinwand. Die Karte in der Runde ist dieses Bild plus Licht.
 
-import { HALLE, MAP_SIZE, OBSTACLES, OUTER, type Rect } from '../sim/map'
+import { HALLE, MAP_SIZE, NODES, OBSTACLES, OUTER, type Rect } from '../sim/map'
 import { createRng } from '../sim/rng'
 
 const CONTAINER = ['#7a3b2a', '#2f5563', '#4a5a3c', '#6b5a35', '#3c4560', '#5c3440', '#515862']
@@ -21,7 +21,7 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
   water.addColorStop(1, '#0c212c')
   g.fillStyle = water
   g.fillRect(0, 0, MAP_SIZE, MAP_SIZE)
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 1200; i++) {
     const x = rand(0, MAP_SIZE)
     const y = rand(0, MAP_SIZE)
     const w = rand(3, 13)
@@ -49,9 +49,9 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
   g.roundRect(ox - 7.5, oy - 7.5, ow + 15, oh + 15, 5)
   g.stroke()
   // Poller und Fender
-  for (let k = 0; k < 15; k++) {
-    const p = ox + 8 + k * 20.5
-    const q = oy + 6 + k * 19.3
+  for (let k = 0; k < 28; k++) {
+    const p = ox + 8 + k * 22.3
+    const q = oy + 6 + k * 20.3
     for (const [x, y] of [
       [p, oy - 8],
       [p, oy + oh + 8],
@@ -77,8 +77,8 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
   g.fillStyle = '#5c5e66'
   g.fillRect(0, 0, MAP_SIZE, MAP_SIZE)
   // Platten in leicht anderen Tönen
-  for (let x = 28; x < 332; x += 22)
-    for (let y = 38; y < 322; y += 22) {
+  for (let x = ox; x < ox + ow; x += 22)
+    for (let y = oy; y < oy + oh; y += 22) {
       const v = rand(-0.07, 0.07)
       g.fillStyle = v > 0 ? `rgba(255,250,240,${v})` : `rgba(0,0,10,${-v * 1.6})`
       g.fillRect(x, y, 22, 22)
@@ -89,9 +89,9 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
       g.strokeRect(x + 0.7, y + 0.7, 22, 22)
     }
   // Flecken, Risse, Körnung
-  for (let i = 0; i < 46; i++) {
-    const x = rand(28, 330)
-    const y = rand(38, 320)
+  for (let i = 0; i < 170; i++) {
+    const x = rand(ox, ox + ow)
+    const y = rand(oy, oy + oh)
     const r = rand(5, 20)
     const s = g.createRadialGradient(x, y, 0, x, y, r)
     s.addColorStop(0, `rgba(12,12,16,${rand(0.12, 0.36)})`)
@@ -99,14 +99,14 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     g.fillStyle = s
     g.fillRect(x - r, y - r, r * 2, r * 2)
   }
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 34000; i++) {
     g.fillStyle = rng.chance(0.5) ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.12)'
-    g.fillRect(rand(28, 330), rand(38, 320), 0.7, 0.7)
+    g.fillRect(rand(ox, ox + ow), rand(oy, oy + oh), 0.7, 0.7)
   }
   g.strokeStyle = 'rgba(14,14,18,0.5)'
-  for (let i = 0; i < 26; i++) {
-    let x = rand(28, 330)
-    let y = rand(38, 320)
+  for (let i = 0; i < 90; i++) {
+    let x = rand(ox, ox + ow)
+    let y = rand(oy, oy + oh)
     g.lineWidth = rand(0.3, 0.7)
     g.beginPath()
     g.moveTo(x, y)
@@ -116,15 +116,17 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
   // Pfützen, in denen sich der Himmel spiegelt
   if (!nurBoden)
     for (const [x, y, w, h] of [
-    [180, 262, 13, 6],
-    [38, 214, 6, 12],
-    [262, 70, 15, 5],
-    [294, 216, 6, 12],
-    [138, 308, 14, 5],
-    [92, 184, 12, 4],
-    [114, 132, 5, 11],
-    [238, 306, 10, 5],
-  ]) {
+    [188, 270, 7, 16],
+      [54, 380, 7, 15],
+      [326, 270, 9, 17],
+      [250, 325, 18, 6],
+      [440, 64, 20, 6],
+      [618, 260, 7, 18],
+      [160, 575, 20, 7],
+      [330, 520, 8, 15],
+      [590, 470, 16, 6],
+      [522, 250, 7, 14],
+      ]) {
     const p = g.createLinearGradient(x - w, y - h, x + w, y + h)
     p.addColorStop(0, 'rgba(70,110,135,0.75)')
     p.addColorStop(1, 'rgba(18,28,38,0.8)')
@@ -133,27 +135,45 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     g.ellipse(x, y, w, h, 0.2, 0, 7)
     g.fill()
   }
-  // Schienen des Krans und Fahrbahnmarkierung
-  for (const y of [173, 193]) {
-    g.fillStyle = 'rgba(10,10,14,0.6)'
-    g.fillRect(28, y - 1.6, 172, 3.2)
-    g.fillStyle = 'rgba(150,155,168,0.5)'
-    g.fillRect(28, y - 0.5, 172, 1)
+  // Gleise: Schotter, Schwellen, Schienen
+  for (const [x, bis] of [
+    [522, 440],
+    [560, 440],
+  ]) {
+    g.fillStyle = 'rgba(38,34,32,0.75)'
+    g.fillRect(x - 12, oy, 24, bis - oy)
+    g.fillStyle = 'rgba(92,74,58,0.75)'
+    for (let y = oy + 3; y < bis - 4; y += 8) g.fillRect(x - 10.5, y, 21, 3.4)
+    for (const d of [-6.5, 6.5]) {
+      g.fillStyle = 'rgba(8,8,11,0.7)'
+      g.fillRect(x + d - 1.4, oy, 2.8, bis - oy)
+      g.fillStyle = 'rgba(176,182,196,0.75)'
+      g.fillRect(x + d - 0.6, oy, 1.2, bis - oy)
+    }
+    // Prellbock
+    g.fillStyle = '#c8501f'
+    g.fillRect(x - 10, bis - 3, 20, 4)
   }
-  g.strokeStyle = 'rgba(235,225,190,0.28)'
-  g.lineWidth = 1.2
-  g.setLineDash([9, 8])
+  // Fahrbahnmarkierung
+  g.strokeStyle = 'rgba(235,225,190,0.3)'
+  g.lineWidth = 1.5
+  g.setLineDash([12, 11])
   g.beginPath()
-  g.moveTo(176, 88)
-  g.lineTo(176, 268)
-  g.moveTo(66, 297)
-  g.lineTo(190, 297)
-  g.moveTo(308, 92)
-  g.lineTo(308, 236)
-  g.moveTo(46, 122)
-  g.lineTo(46, 262)
-  g.moveTo(164, 62)
-  g.lineTo(284, 62)
+  for (const [x1, y1, x2, y2] of [
+    [188, 190, 188, 560],
+    [326, 50, 326, 590],
+    [60, 210, 60, 560],
+    [70, 322, 345, 322],
+    [180, 457, 320, 457],
+    [90, 577, 500, 577],
+    [170, 62, 600, 62],
+    [200, 197, 500, 197],
+    [618, 120, 618, 440],
+    [400, 430, 505, 430],
+  ]) {
+    g.moveTo(x1, y1)
+    g.lineTo(x2, y2)
+  }
   g.stroke()
   g.setLineDash([])
 
@@ -169,19 +189,16 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     g.strokeStyle = 'rgba(240,190,60,0.5)'
     g.lineWidth = 1.4
     g.beginPath()
-    g.moveTo(209, 198)
-    g.lineTo(230, 198)
-    g.lineTo(230, 241)
-    g.moveTo(209, 140)
-    g.lineTo(277, 140)
-    g.moveTo(230, 162)
-    g.lineTo(277, 162)
-    g.moveTo(230, 162)
-    g.lineTo(230, 178)
-    g.lineTo(256, 178)
-    g.lineTo(256, 241)
+    for (const o of [-11, 11]) {
+      g.moveTo(x + 7, 320 + o)
+      g.lineTo(x + w - 7, 320 + o)
+      g.moveTo(428 + o, y + 7)
+      g.lineTo(428 + o, 258)
+      g.moveTo(458 + o, 332)
+      g.lineTo(458 + o, y + h - 7)
+    }
     g.stroke()
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 24; i++) {
       const px = rand(x + 10, x + w - 10)
       const py = rand(y + 10, y + h - 10)
       const r = rand(4, 11)
@@ -193,10 +210,12 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     }
   }
   // Schwellen in den Toren
+  const x0 = HALLE[0]
   for (const [x, y, w, h] of [
-    [200, 171, 7, 26],
-    [279, 137, 7, 26],
-    [231, 243, 26, 7],
+    [x0, 302, 7, 36],
+    [x0 + 141, 302, 7, 36],
+    [410, HALLE[1], 36, 7],
+    [440, HALLE[1] + HALLE[3] - 7, 36, 7],
   ] as Rect[]) {
     g.save()
     g.beginPath()
@@ -206,22 +225,22 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     g.fillRect(x, y, w, h)
     g.strokeStyle = 'rgba(240,180,40,0.7)'
     g.lineWidth = 2
-    for (let k = -30; k < 60; k += 6) {
+    for (let k = -40; k < 60; k += 6) {
       g.beginPath()
-      g.moveTo(x + k, y + 30)
-      g.lineTo(x + k + 30, y)
+      g.moveTo(x + k, y + 40)
+      g.lineTo(x + k + 40, y)
       g.stroke()
     }
     g.restore()
   }
 
   // Bombenplätze: Warnstreifen und großer Buchstabe auf dem Boden
-  for (const [x, y, letter, cx, cy] of [
-    [30, 40, 'A', 58, 61],
-    [252, 254, 'B', 296, 298],
-  ] as [number, number, string, number, number][]) {
-    const w = letter === 'A' ? 70 : 76
-    const h = letter === 'A' ? 50 : 64
+  for (const letter of ['A', 'B'] as const) {
+    const { x: cx, y: cy } = NODES[letter]
+    const w = 92
+    const h = 80
+    const x = cx - w / 2
+    const y = cy - h / 2
     g.fillStyle = 'rgba(255,107,26,0.14)'
     g.fillRect(x, y, w, h)
     g.save()
@@ -243,13 +262,13 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     g.strokeStyle = 'rgba(255,240,220,0.7)'
     g.lineWidth = 1.4
     g.beginPath()
-    g.arc(cx, cy, 16.5, 0, 7)
+    g.arc(cx, cy, 25, 0, 7)
     g.stroke()
     g.fillStyle = 'rgba(255,240,220,0.82)'
-    g.font = '800 27px "Barlow Condensed"'
+    g.font = '800 42px "Barlow Condensed"'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText(letter, cx, cy + 1.5)
+    g.fillText(letter, cx, cy + 2.4)
   }
   g.restore()
 
@@ -295,32 +314,11 @@ export function paintHarbour(scale: number, nurBoden = false): HTMLCanvasElement
     } else if (art === 'stapel') crates(g, rect, '#6d5234', true)
     else if (art === 'kisten') crates(g, rect, '#94713f', false)
     else if (art === 'beton') barrier(g, rect)
+    else if (art === 'waggon') wagon(g, rect)
+    else if (art === 'buero') office(g, rect)
     else forklift(g, rect)
   }
 
-  // Portalkran: steht auf den Schienen über der Gasse
-  g.save()
-  g.shadowColor = 'rgba(0,0,0,0.8)'
-  g.shadowBlur = 5 * scale
-  g.shadowOffsetX = 5 * scale
-  g.shadowOffsetY = 7 * scale
-  g.strokeStyle = '#c98a1f'
-  g.lineWidth = 2.2
-  g.strokeRect(75, 147, 74, 9)
-  g.lineWidth = 0.9
-  g.beginPath()
-  for (let x = 75; x < 148; x += 7.4) {
-    g.moveTo(x, 147)
-    g.lineTo(x + 7.4, 156)
-    g.moveTo(x + 7.4, 147)
-    g.lineTo(x, 156)
-  }
-  g.stroke()
-  g.fillStyle = '#e0a02c'
-  g.fillRect(82, 143, 14, 17)
-  g.restore()
-  g.fillStyle = '#2a2014'
-  g.fillRect(85, 146, 8, 5)
   return c
 }
 
@@ -444,4 +442,41 @@ function forklift(g: CanvasRenderingContext2D, [x, y, w, h]: Rect) {
   g.fill()
   g.fillStyle = 'rgba(255,255,255,0.3)'
   g.fillRect(x + w * 0.14, y + h * 0.32, w * 0.72, 0.8)
+}
+
+/** Güterwagen von oben, mit hellem Laufsteg */
+function wagon(g: CanvasRenderingContext2D, [x, y, w, h]: Rect) {
+  const n = Math.max(1, Math.round(h / 42))
+  for (let i = 0; i < n; i++) {
+    const y0 = y + (i * h) / n + 1.5
+    const l = h / n - 3
+    g.fillStyle = i % 2 ? '#4a5f4b' : '#7d3a2c'
+    g.fillRect(x, y0, w, l)
+    g.fillStyle = 'rgba(0,0,0,0.28)'
+    for (let d = 3; d < l; d += 5) g.fillRect(x, y0 + d, w, 1.2)
+    g.fillStyle = '#9aa1ab'
+    g.fillRect(x + w / 2 - 2.5, y0 + 1, 5, l - 2)
+    g.strokeStyle = 'rgba(0,0,0,0.6)'
+    g.lineWidth = 1
+    g.strokeRect(x, y0, w, l)
+  }
+}
+
+/** Dach der Hafenverwaltung */
+function office(g: CanvasRenderingContext2D, [x, y, w, h]: Rect) {
+  g.fillStyle = '#9298a2'
+  g.fillRect(x, y, w, h)
+  g.fillStyle = '#5a5f68'
+  g.fillRect(x + 3, y + 3, w - 6, h - 6)
+  for (const [a, b, c, d] of [
+    [0.12, 0.2, 17, 13],
+    [0.12, 0.54, 17, 13],
+    [0.44, 0.2, 17, 13],
+    [0.62, 0.5, 26, 24],
+  ]) {
+    g.fillStyle = 'rgba(0,0,0,0.4)'
+    g.fillRect(x + a * w + 2, y + b * h + 3, c, d)
+    g.fillStyle = '#aab0b9'
+    g.fillRect(x + a * w, y + b * h, c, d)
+  }
 }

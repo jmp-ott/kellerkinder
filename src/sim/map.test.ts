@@ -25,8 +25,8 @@ describe('Map Hafen', () => {
 
   it('jeder Punkt der Karte ist mit einem Befehl erreichbar', () => {
     const from = NODES.TS
-    for (let x = 32; x < 330; x += 9)
-      for (let y = 42; y < 320; y += 9) {
+    for (let x = 44; x < 660; x += 13)
+      for (let y = 44; y < 600; y += 13) {
         const to = snapToFloor(x, y)
         let p = { x: from.x, y: from.y }
         for (const q of walkPath(from, to)) {
@@ -39,11 +39,11 @@ describe('Map Hafen', () => {
 
   it('über niedrige Deckung sieht man hinweg, dahinter ist man geschützt', () => {
     // A1 steht hinter der Betonsperre, der Angreifer kommt vom Kranaufgang
-    expect(clearLine(37, 80, 37, 130)).toBe(false)
-    expect(seeLine(37, 80, 37, 130)).toBe(true)
-    expect(inCover(37, 80, 37, 130)).toBe(true)
-    expect(inCover(37, 130, 37, 80)).toBe(false)
-    expect(seeLine(118, 130, 176, 130)).toBe(false)
+    expect(clearLine(51, 156, 51, 205)).toBe(false)
+    expect(seeLine(51, 156, 51, 205)).toBe(true)
+    expect(inCover(51, 156, 51, 205)).toBe(true)
+    expect(inCover(51, 205, 51, 156)).toBe(false)
+    expect(seeLine(188, 250, 326, 250)).toBe(false)
   })
 
   it('kein Spieler läuft im Match durch eine Wand', () => {

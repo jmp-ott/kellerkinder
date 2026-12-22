@@ -1,24 +1,24 @@
 // Der Coach führt: Befehle, Sicht, Rauch, Blend und Anfragen in einer laufenden Runde.
 // Reine Simulation, zeichnet nichts.
 
-import { NADE_POINT, NODES, SITE_RADIUS, SPOTS, clearLine, dist, isFloor, nearestReachableNode, seeLine, shortestPath, zoneName } from './map'
+import { NADE_POINT, NODES, SITE_RADIUS, SPOTS, clearLine, dist, isFloor, nearestReachableNode, reachable, seeLine, shortestPath, zoneName } from './map'
 import type { AttackSetup } from './setup'
 import type { Agent, LiveRound, Point, TeamInRound } from './round'
 import type { Equip, Site } from './types'
 
 /** Wie weit ein Spieler nach vorn sieht */
-export const VIEW_RANGE = 165
+export const VIEW_RANGE = 185
 /** Rundum bemerkt er nur, was nah ist */
 export const NEAR_RANGE = 74
 /** Halber Öffnungswinkel des Sichtkegels */
 export const VIEW_ANGLE = 0.95
 /** Schritte hört man auch durch Wände */
-export const HEAR_RANGE = 105
+export const HEAR_RANGE = 120
 export const SMOKE_RADIUS = 24
 export const SMOKE_TIME = 16
 export const FLASH_RADIUS = 72
 export const FLASH_TIME = 3.5
-export const THROW_RANGE = 150
+export const THROW_RANGE = 175
 /** So lange bleibt die letzte bekannte Position stehen */
 export const GHOST_TIME = 7
 const REQUEST_TIME = 9
@@ -84,14 +84,15 @@ const smokeLine = (s: Smoke, x1: number, y1: number, x2: number, y2: number) => 
 
 /** Nächster begehbarer Punkt mit etwas Abstand zur Wand */
 export function snapToFloor(x: number, y: number): Point {
-  if (isFloor(x, y, 7)) return { x, y }
+  const ok = (px: number, py: number) => isFloor(px, py, 7) && reachable(px, py)
+  if (ok(x, y)) return { x, y }
   for (let r = 4; r < 120; r += 4)
     for (let k = 0; k < 24; k++) {
       const px = x + Math.cos((k / 24) * Math.PI * 2) * r
       const py = y + Math.sin((k / 24) * Math.PI * 2) * r
-      if (isFloor(px, py, 7)) return { x: px, y: py }
+      if (ok(px, py)) return { x: px, y: py }
     }
-  return { x: 176, y: 183 }
+  return { x: NODES.M.x, y: NODES.M.y }
 }
 
 /** Kurzer Weg ohne unnötige Ecken */
@@ -248,7 +249,7 @@ export class LiveControl {
     // Eine wartende Frage nach Granaten verfällt dafür
     const near = this.own.filter((a) => a.alive).sort((a, b) => dist(a.x, a.y, NODES[s].x, NODES[s].y) - dist(b.x, b.y, NODES[s].x, NODES[s].y))[0]
     if (!near) return
-    const seen = this.enemies.filter((e) => this.seen.has(e.p.id) && dist(e.x, e.y, NODES[s].x, NODES[s].y) < 130).length
+    const seen = this.enemies.filter((e) => this.seen.has(e.p.id) && dist(e.x, e.y, NODES[s].x, NODES[s].y) < 170).length
     this.ask(
       {
         kind: 'rotation',
@@ -279,9 +280,9 @@ export class LiveControl {
       if (this.planned[kind] || this[kind] <= 0) continue
       // Bei offenem Ziel zählt eine gesetzte Stelle nur für den Platz, an dem sie liegt
       const own = this.setup?.[kind]
-      const to = own && dist(own.x, own.y, n.x, n.y) < 150 ? own : NADE_POINT[s][kind]
+      const to = own && dist(own.x, own.y, n.x, n.y) < 210 ? own : NADE_POINT[s][kind]
       const near = this.own.find(
-        (a) => a.alive && !a.manual && dist(a.x, a.y, n.x, n.y) < (kind === 'rauch' ? 135 : 112) && dist(a.x, a.y, to.x, to.y) <= THROW_RANGE,
+        (a) => a.alive && !a.manual && dist(a.x, a.y, n.x, n.y) < (kind === 'rauch' ? 170 : 130) && dist(a.x, a.y, to.x, to.y) <= THROW_RANGE,
       )
       if (!near || !this.throwAt(kind, to, [near.p.id])) continue
       this.planned[kind] = true
@@ -300,7 +301,7 @@ export class LiveControl {
       a.manual = true
       a.way = walkPath(a, o.to)
       // Der neue Platz zählt auch für die Verteidigung
-      const site = (['A', 'B'] as Site[]).find((s) => dist(o.to.x, o.to.y, NODES[s].x, NODES[s].y) < 90)
+      const site = (['A', 'B'] as Site[]).find((s) => dist(o.to.x, o.to.y, NODES[s].x, NODES[s].y) < 110)
       if (a.side === 'CT') a.spot = { x: o.to.x, y: o.to.y, node: a.node, site: site ?? 'mid' }
     }
     // Granaten, die landen
@@ -402,7 +403,7 @@ export class LiveControl {
         if (this.asked.has(key)) continue
         // Rauch dorthin, wo die Verstärkung herkommt
         const to: Point = NADE_POINT[s].rauch
-        const a = own.find((x) => x.side === 'T' && dist(x.x, x.y, NODES[s].x, NODES[s].y) < 125 && dist(x.x, x.y, NODES[s].x, NODES[s].y) > SITE_RADIUS)
+        const a = own.find((x) => x.side === 'T' && dist(x.x, x.y, NODES[s].x, NODES[s].y) < 170 && dist(x.x, x.y, NODES[s].x, NODES[s].y) > SITE_RADIUS)
         if (!a || dist(a.x, a.y, to.x, to.y) > THROW_RANGE) continue
         this.ask(
           { kind: 'rauch', by: a.p.nick, text: `Rauch auf ${zoneName(to.x, to.y)}, dann gehen wir auf ${s}?`, yes: 'Rauch', no: 'Nein', at: to },

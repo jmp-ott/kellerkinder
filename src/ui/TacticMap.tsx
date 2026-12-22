@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FLASH_RADIUS, SMOKE_RADIUS, snapToFloor } from '../sim/command'
-import { NODES } from '../sim/map'
+import { MAP_SIZE, NODES, OUTER, SITE_RADIUS } from '../sim/map'
 import { defenseLayout, rehearse, type DryRun } from '../sim/rehearse'
 import type { AttackSetup } from '../sim/setup'
 import type { Site, Team } from '../sim/types'
@@ -12,10 +12,12 @@ import { visionPoly } from '../viewer/vision'
 
 const OWN = '#FF6B1A'
 /** Ausschnitt: das Gelände mit etwas Kaimauer */
-const VIEW = { x: 17, y: 27, w: 324, h: 304 }
+const VIEW = { x: 28, y: 28, w: 644, h: 584 }
+/** Der Hafen ist groß: Figuren, Linien und Schrift wachsen mit, damit man sie auf dem Handy erkennt */
+const S = 1.9
 /** Spiel-Sekunden pro echter Sekunde */
 const RATE = 9
-const VIEW_LEN = 120
+const VIEW_LEN = 185
 const HALF = 0.8
 
 let picture: Promise<string> | null = null
@@ -24,7 +26,7 @@ function harbourPicture(): Promise<string> {
   picture ??= document.fonts
     .load('800 27px "Barlow Condensed"')
     .catch(() => [])
-    .then(() => paintHarbour(2.4).toDataURL('image/jpeg', 0.86))
+    .then(() => paintHarbour(1.8).toDataURL('image/jpeg', 0.86))
   return picture
 }
 
@@ -58,25 +60,26 @@ function Board({ children, label, onTap }: { children: ReactNode; label: string;
         })
       }
     >
-      {src && <image href={src} x="0" y="0" width="358" height="358" />}
-      <rect x="0" y="0" width="358" height="358" fill="#060a16" opacity="0.4" />
+      {src && <image href={src} x="0" y="0" width={MAP_SIZE} height={MAP_SIZE} />}
+      <rect x="0" y="0" width={MAP_SIZE} height={MAP_SIZE} fill="#060a16" opacity="0.4" />
       {children}
     </svg>
   )
 }
 
 function Token({ x, y, face, nick, dim = false, named = true }: { x: number; y: number; face: number; nick: string; dim?: boolean; named?: boolean }) {
+  const [dx, dy] = [Math.cos(face) * 14, Math.sin(face) * 14]
   return (
-    <g opacity={dim ? 0.45 : 1}>
-      <ellipse cx={x + 1.6} cy={y + 2.4} rx="8" ry="7.4" fill="#000" opacity="0.5" />
-      <line x1={x} y1={y} x2={x + Math.cos(face) * 14} y2={y + Math.sin(face) * 14} stroke="#0A0A0B" strokeWidth="4.4" strokeLinecap="round" />
-      <line x1={x} y1={y} x2={x + Math.cos(face) * 14} y2={y + Math.sin(face) * 14} stroke="#D8D8DE" strokeWidth="2" strokeLinecap="round" />
-      <circle cx={x} cy={y} r="7.6" fill={OWN} stroke="#0A0A0B" strokeWidth="1.5" />
-      <text x={x} y={y + 3.3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#0A0A0B">
+    <g opacity={dim ? 0.45 : 1} transform={`translate(${x} ${y}) scale(${S})`}>
+      <ellipse cx="1.6" cy="2.4" rx="8" ry="7.4" fill="#000" opacity="0.5" />
+      <line x2={dx} y2={dy} stroke="#0A0A0B" strokeWidth="4.4" strokeLinecap="round" />
+      <line x2={dx} y2={dy} stroke="#D8D8DE" strokeWidth="2" strokeLinecap="round" />
+      <circle r="7.6" fill={OWN} stroke="#0A0A0B" strokeWidth="1.5" />
+      <text y="3.3" textAnchor="middle" fontSize="9" fontWeight="800" fill="#0A0A0B">
         {nick[0].toUpperCase()}
       </text>
       {named && (
-        <text x={x} y={y + 17} textAnchor="middle" fontSize="8" fontWeight="700" fill="#fff" stroke="#0A0A0B" strokeWidth="2.6" paintOrder="stroke">
+        <text y="17" textAnchor="middle" fontSize="8" fontWeight="700" fill="#fff" stroke="#0A0A0B" strokeWidth="2.6" paintOrder="stroke">
           {nick}
         </text>
       )}
@@ -85,7 +88,7 @@ function Token({ x, y, face, nick, dim = false, named = true }: { x: number; y: 
 }
 
 function SiteRing({ id }: { id: Site }) {
-  return <circle cx={NODES[id].x} cy={NODES[id].y} r="24" fill="rgba(255,107,26,0.12)" stroke={OWN} strokeWidth="1.8" strokeDasharray="6 4" />
+  return <circle cx={NODES[id].x} cy={NODES[id].y} r={SITE_RADIUS} fill="rgba(255,107,26,0.12)" stroke={OWN} strokeWidth={1.8 * S} strokeDasharray="11 7" />
 }
 
 /** Zusammenfallende Figuren auseinanderschieben, damit man alle fünf sieht */
@@ -97,14 +100,16 @@ function spread(list: { x: number; y: number }[]): { x: number; y: number }[] {
         const dx = p[j].x - p[i].x || 0.01 * (j - i)
         const dy = p[j].y - p[i].y
         const d = Math.hypot(dx, dy) || 0.01
-        if (d >= 19) continue
-        const k = (19 - d) / 2 / d
+        if (d >= 19 * S) continue
+        const k = (19 * S - d) / 2 / d
         p[i].x -= dx * k
         p[i].y -= dy * k
         p[j].x += dx * k
         p[j].y += dy * k
       }
-  return p.map((q) => ({ x: Math.max(37, Math.min(321, q.x)), y: Math.max(47, Math.min(305, q.y)) }))
+  const [ox, oy, ow, oh] = OUTER
+  const m = 8 * S
+  return p.map((q) => ({ x: Math.max(ox + m, Math.min(ox + ow - m, q.x)), y: Math.max(oy + m, Math.min(oy + oh - m, q.y)) }))
 }
 
 /** Stand zur Zeit t, zwischen zwei Schritten weich */
@@ -187,9 +192,9 @@ export function AttackMap({ setup, team, onSetup }: Props) {
             const on = who === null || who === i
             return (
               <g key={p.id} opacity={on ? 1 : 0.15} fill="none" strokeLinejoin="round" strokeLinecap="round">
-                <polyline points={line.join(' ')} stroke="#0A0A0B" strokeWidth="3.6" opacity="0.45" />
-                <polyline points={line.join(' ')} stroke="#fff" strokeWidth="1.4" strokeDasharray="4 4" opacity="0.75" />
-                <polyline points={done.join(' ')} stroke={OWN} strokeWidth="2.4" />
+                <polyline points={line.join(' ')} stroke="#0A0A0B" strokeWidth={3.6 * S} opacity="0.45" />
+                <polyline points={line.join(' ')} stroke="#fff" strokeWidth={1.4 * S} strokeDasharray="8 8" opacity="0.75" />
+                <polyline points={done.join(' ')} stroke={OWN} strokeWidth={2.4 * S} />
               </g>
             )
           })}
@@ -222,30 +227,30 @@ export function AttackMap({ setup, team, onSetup }: Props) {
                     fill="#c3cad6"
                     fillOpacity={live ? 0.75 : 0.16}
                     stroke="#e8ecf3"
-                    strokeWidth="1.2"
-                    strokeDasharray={live ? undefined : '3 3'}
+                    strokeWidth={1.2 * S}
+                    strokeDasharray={live ? undefined : '6 6'}
                   />
                 ) : (
                   <circle
                     cx={p.x}
                     cy={p.y}
-                    r={live && now < n.land + 3.5 ? FLASH_RADIUS * 0.6 : 11}
+                    r={live && now < n.land + 3.5 ? FLASH_RADIUS * 0.6 : 11 * S}
                     fill="#fff6c8"
                     fillOpacity={live && now < n.land + 3.5 ? 0.45 : 0.2}
                     stroke="#fff2a8"
-                    strokeWidth="1.2"
-                    strokeDasharray="3 3"
+                    strokeWidth={1.2 * S}
+                    strokeDasharray="6 6"
                   />
                 )}
                 <text
                   x={p.x}
-                  y={p.y + 3}
+                  y={p.y + 3 * S}
                   textAnchor="middle"
-                  fontSize="8"
+                  fontSize={8 * S}
                   fontWeight="800"
                   fill={smoke ? '#12151b' : '#fff2a8'}
                   stroke={smoke ? '#e8ecf3' : '#0A0A0B'}
-                  strokeWidth="2"
+                  strokeWidth={2 * S}
                   paintOrder="stroke"
                 >
                   {smoke ? 'Rauch' : 'Blend'}
@@ -253,8 +258,8 @@ export function AttackMap({ setup, team, onSetup }: Props) {
                 {flying && (
                   <circle
                     cx={n.from.x + (n.x - n.from.x) * k}
-                    cy={n.from.y + (n.y - n.from.y) * k - Math.sin(k * Math.PI) * 14}
-                    r="3"
+                    cy={n.from.y + (n.y - n.from.y) * k - Math.sin(k * Math.PI) * 26}
+                    r={3 * S}
                     fill="#fff"
                     stroke="#0A0A0B"
                   />
@@ -271,7 +276,7 @@ export function AttackMap({ setup, team, onSetup }: Props) {
               nick={team.players[i].nick}
               dim={who !== null && who !== i}
               // Im Pulk reichen die Buchstaben, sonst liegen die Namen übereinander
-              named={who === i || (who === null && shown.every((o, k) => k === i || Math.abs(o.x - q.x) > 26 || o.y < q.y - 4 || o.y > q.y + 30))}
+              named={who === i || (who === null && shown.every((o, k) => k === i || Math.abs(o.x - q.x) > 26 * S || o.y < q.y - 4 * S || o.y > q.y + 30 * S))}
             />
           ))}
         </Board>
